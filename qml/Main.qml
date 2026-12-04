@@ -1,71 +1,45 @@
 import QtQuick
-import QtQuick.Controls as QQC2
-import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
 import WhatevrKde
 import "Helpers.js" as H
 
-Kirigami.ApplicationWindow {
-    id: root
+// What runs whether a window is open or not: the connection's state, the
+// unread count, notifications and replies from them, the session the daemon
+// is told about. The window itself (AppWindow.qml) comes and goes:
+// Desktop.windowLoaded says when it should exist (made on demand, let go
+// after a while in the tray, so its memory goes back to the system).
+QtObject {
+    id: app
 
-    // the list folds to avatars on request, or by itself when the window is
-    // too narrow for both it and a chat
-    readonly property bool sidebarFolded: Workspace.sidebarCollapsed
-                                          || (width < Kirigami.Units.gridUnit * 42 && Workspace.count > 0)
-    readonly property bool wide: width > Kirigami.Units.gridUnit * 40
+    // the window while there is one. Made with createObject: an
+    // Instantiator-made ApplicationWindow leaves Kirigami's PageRow without
+    // JS globals (an empty window)
+    property var window: null
+    function syncWindow() {
+        if (Desktop.windowLoaded && !window) {
+            window = windowComponent.createObject(null, {app: app});
+        } else if (!Desktop.windowLoaded && window) {
+            const w = window;
+            window = null;
+            w.destroy();
+        }
+    }
+    Component.onCompleted: syncWindow()
+    property Component windowComponent: Component { AppWindow {} }
+
+    readonly property bool focused: window !== null && window.active && window.visible
+    readonly property bool shown: window !== null && window.visible
+    // kept across windows
+    property rect windowGeometry: Qt.rect(0, 0, 0, 0)
+    property bool windowMaximized: false
+
     readonly property var connection: connectionView.object
     readonly property bool loggedIn: Client.connected && connection.state !== undefined
                                      && connection.state !== "CONNECTION_STATE_NEED_LOGIN"
                                      && connection.state !== "CONNECTION_STATE_STARTING"
     // chat id -> TypingRow, for the list and the chat header
     property var typing: ({})
-
-    title: "Whatevr KDE"
-    width: Kirigami.Units.gridUnit * 64
-    height: Kirigami.Units.gridUnit * 44
-    minimumWidth: Kirigami.Units.gridUnit * 20
-    minimumHeight: Kirigami.Units.gridUnit * 20
-    visible: !startHidden
-
-    pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
-    pageStack.initialPage: Kirigami.Page {
-        padding: 0
-        globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
-
-        // the window's zoom: the whole layout is laid out at 1/scale of the
-        // window and scaled back up, so everything grows together
-        Item {
-            id: zoomed
-            width: parent.width / Settings.uiScale
-            height: parent.height / Settings.uiScale
-            scale: Settings.uiScale
-            transformOrigin: Item.TopLeft
-
-        RowLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            ChatListPane {
-                chats: chatsView
-                collapsed: root.sidebarFolded
-                Layout.fillHeight: true
-                Layout.preferredWidth: collapsed ? Kirigami.Units.iconSizes.large + Kirigami.Units.largeSpacing * 3
-                                                 : Kirigami.Units.gridUnit * 21
-                Behavior on Layout.preferredWidth {
-                    NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.InOutQuad }
-                }
-            }
-            Kirigami.Separator {
-                Layout.fillHeight: true
-            }
-            WorkspaceView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
-        }
-        }
-
-    }
+    // the chat list, for the window's pane
+    readonly property View chatsView: waChats
 
     function openChat(chatId) {
         if (!chatId)
@@ -73,105 +47,24 @@ Kirigami.ApplicationWindow {
         Desktop.raise();
         Workspace.openChat(chatId);
     }
-
-    // keyboard: tabs like a browser
-    Shortcut { sequence: "Ctrl+W"; onActivated: Workspace.closeCurrent() }
-    Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; onActivated: Workspace.nextTab() }
-    Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; onActivated: Workspace.previousTab() }
-    Shortcut { sequence: "Ctrl+B"; onActivated: Workspace.sidebarCollapsed = !Workspace.sidebarCollapsed }
-    Shortcut { sequences: ["Ctrl++", "Ctrl+="]; onActivated: Settings.zoomIn() }
-    Shortcut { sequence: "Ctrl+-"; onActivated: Settings.zoomOut() }
-    Shortcut { sequence: "Ctrl+0"; onActivated: Settings.zoomReset() }
-    Shortcut { sequences: [StandardKey.Preferences, "Ctrl+,"]; onActivated: root.openSettings() }
-
-    function openSettings() {
-        settingsLoader.active = true;
-        settingsLoader.item.open();
-    }
-    // made on first use, kept after
-    Loader {
-        id: settingsLoader
-        active: false
-        sourceComponent: SettingsDialog {}
-    }
-    Instantiator {
-        model: 9
-        delegate: Shortcut {
-            required property int index
-            sequence: "Ctrl+" + (index + 1)
-            onActivated: Workspace.activateTab(index === 8 ? Workspace.count - 1 : index)
-        }
-    }
-    Connections {
-        target: Workspace
-        function onGroupFull() {
-            root.showError(qsTr("A tab holds at most %n chat(s)", "", Workspace.maxPerTab));
-        }
-    }
-
-    Connections {
-        target: Outbox
-        function onFailed(chatId, message) { root.showError(message) }
-    }
-
     function showError(text) {
-        showPassiveNotification(text, "long");
+        if (window)
+            window.showError(text);
+        else
+            console.warn(text);
     }
 
     function sendSession() {
         if (!Client.connected)
             return;
         Client.call("session_update", {
-            focused: root.active && root.visible,
-            active_chat_id: root.visible ? Workspace.focusChat : "",
+            focused: app.focused,
+            active_chat_id: app.shown ? Workspace.focusChat : "",
             shows_notifications: true
         });
     }
-
-    onActiveChanged: sendSession()
-    onVisibleChanged: sendSession()
-    Connections {
-        target: Workspace
-        function onFocusChatChanged() { root.sendSession() }
-    }
-
-    onClosing: close => {
-        if (Desktop.trayAvailable) {
-            close.accepted = false;
-            root.hide();
-        }
-    }
-
-    Component.onCompleted: Desktop.window = root
-
-    Connections {
-        target: Client
-        function onConnectedChanged() { root.sendSession() }
-        function onOpenChatRequested(chatId) { root.openChat(chatId) }
-        function onActivateRequested() { Desktop.raise() }
-        function onRequestFailed(method, error) {
-            // background chores: nothing for the user to act on
-            if (method === "session_update" || method === "chat_typing" || method === "chat_mark_read") {
-                console.warn(method, error.message);
-                return;
-            }
-            root.showError(qsTr("Error (%1): %2").arg(method).arg(error.message));
-        }
-    }
-
-    Connections {
-        target: Desktop
-        function onNotificationActivated(chatId) { root.openChat(chatId) }
-        function onNotificationReplied(chatId, messageId, text) {
-            // then read up to the chat's newest message as the daemon has
-            // stored it. Neither id at hand works: the notification's is the
-            // bare WhatsApp id (whatevrd 0.9.1), and the reply's own is not
-            // stored until WhatsApp's server acks it ("no message ...").
-            Client.call("send_text", {chat_id: chatId, text: text, key: Client.newKey()},
-                        () => root.markChatRead(chatId, messageId));
-        }
-        function onQuitRequested() { Qt.quit() }
-    }
+    onFocusedChanged: sendSession()
+    onShownChanged: sendSession()
 
     // Marks a chat read up to upTo, or up to its newest message when upTo is
     // not a full message id ("<chat address>/<id>"): the daemon takes nothing
@@ -181,11 +74,108 @@ Kirigami.ApplicationWindow {
             Client.call("chat_mark_read", {chat_id: chatId, up_to_message_id: upTo});
             return;
         }
-        newestLookup.createObject(root, {chatId: chatId});
+        newestLookup.createObject(app, {chatId: chatId});
     }
 
-    Component {
-        id: newestLookup
+    // QtObject has no default property: everything below hangs off this list
+    property list<QtObject> parts: [
+        Connections {
+            target: Workspace
+            function onFocusChatChanged() { app.sendSession() }
+        },
+        Connections {
+            target: Client
+            function onConnectedChanged() { app.sendSession() }
+            function onOpenChatRequested(chatId) { app.openChat(chatId) }
+            function onActivateRequested() { Desktop.raise() }
+            function onRequestFailed(method, error) {
+                // background chores: nothing for the user to act on
+                if (method === "session_update" || method === "chat_typing" || method === "chat_mark_read") {
+                    console.warn(method, error.message);
+                    return;
+                }
+                app.showError(qsTr("Error (%1): %2").arg(method).arg(error.message));
+            }
+        },
+        Connections {
+            target: Desktop
+            function onWindowLoadedChanged() { app.syncWindow() }
+            function onNotificationActivated(chatId) { app.openChat(chatId) }
+            function onNotificationReplied(chatId, messageId, text) {
+                // then read up to the chat's newest message as the daemon has
+                // stored it. Neither id at hand works: the notification's is the
+                // bare WhatsApp id (whatevrd 0.9.1), and the reply's own is not
+                // stored until WhatsApp's server acks it ("no message ...").
+                Client.call("send_text", {chat_id: chatId, text: text, key: Client.newKey()},
+                            () => app.markChatRead(chatId, messageId));
+            }
+            function onQuitRequested() { Qt.quit() }
+        },
+
+        View {
+            id: connectionView
+            view: "connection"
+            // logged out (or another account about to log in): drop every tab
+            // and draft of the old one
+            onObjectChanged: if (object.state === "CONNECTION_STATE_NEED_LOGIN") Workspace.reset()
+        },
+        View {
+            id: waChats
+            view: "chats"
+            params: ({filter: "CHAT_FILTER_ALL"})
+            limit: 500
+            enabled: app.loggedIn
+            onUpdated: Desktop.unread = unreadTotal()
+            onReplaced: (oldId, newId) => {
+                Workspace.replaceChat(oldId, newId);
+            }
+        },
+        View {
+            view: "typing"
+            enabled: app.loggedIn
+            onUpdated: {
+                const t = {};
+                for (let i = 0; i < count; ++i) {
+                    const r = get(i);
+                    t[r.chat_id] = r;
+                }
+                app.typing = t;
+            }
+        },
+
+        // the daemon decides what deserves a popup; we draw it with KNotification
+        View {
+            id: notificationsView
+            property var shown: ({})
+            view: "notifications"
+            enabled: app.loggedIn
+            function show(id, item) {
+                if (!ready || shown[id] === item.message_id)
+                    return;
+                if (app.focused && Workspace.isShown(item.chat_id))
+                    return;
+                shown[id] = item.message_id;
+                Desktop.notify(item);
+            }
+            onRowInserted: (id, item) => show(id, item)
+            onRowUpdated: (id, item) => show(id, item)
+            onRowRemoved: id => {
+                delete shown[id];
+                Desktop.closeNotification(id);
+            }
+            onReadyChanged: {
+                // what was pending before we came up is not news; remember it quietly
+                if (!ready)
+                    return;
+                for (let i = 0; i < count; ++i) {
+                    const r = get(i);
+                    shown[r.id] = r.message_id;
+                }
+            }
+        }
+    ]
+
+    property Component newestLookup: Component {
         View {
             id: lookup
             property string chatId
@@ -204,124 +194,6 @@ Kirigami.ApplicationWindow {
             onFailed: lookup.destroy()
             // an empty chat never fills: don't keep the subscription around
             property Timer giveUp: Timer { running: true; interval: 15000; onTriggered: lookup.destroy() }
-        }
-    }
-
-    View {
-        id: connectionView
-        view: "connection"
-        // logged out (or another account about to log in): drop every tab
-        // and draft of the old one
-        onObjectChanged: if (object.state === "CONNECTION_STATE_NEED_LOGIN") Workspace.reset()
-    }
-
-    View {
-        id: chatsView
-        view: "chats"
-        params: ({filter: "CHAT_FILTER_ALL"})
-        limit: 500
-        enabled: root.loggedIn
-        onUpdated: Desktop.unread = unreadTotal()
-        onReplaced: (oldId, newId) => {
-            Workspace.replaceChat(oldId, newId);
-        }
-    }
-
-    View {
-        id: typingView
-        view: "typing"
-        enabled: root.loggedIn
-        onUpdated: {
-            const t = {};
-            for (let i = 0; i < count; ++i) {
-                const r = get(i);
-                t[r.chat_id] = r;
-            }
-            root.typing = t;
-        }
-    }
-
-    // the daemon decides what deserves a popup; we draw it with KNotification
-    View {
-        id: notificationsView
-        property var shown: ({})
-        view: "notifications"
-        enabled: root.loggedIn
-        function show(id, item) {
-            if (!ready || shown[id] === item.message_id)
-                return;
-            if (root.active && root.visible && Workspace.isShown(item.chat_id))
-                return;
-            shown[id] = item.message_id;
-            Desktop.notify(item);
-        }
-        onRowInserted: (id, item) => show(id, item)
-        onRowUpdated: (id, item) => show(id, item)
-        onRowRemoved: id => {
-            delete shown[id];
-            Desktop.closeNotification(id);
-        }
-        onReadyChanged: {
-            // what was pending before we came up is not news; remember it quietly
-            if (!ready)
-                return;
-            for (let i = 0; i < count; ++i) {
-                const r = get(i);
-                shown[r.id] = r.message_id;
-            }
-        }
-    }
-
-    // whatever stands between the user and the chats
-    Loader {
-        anchors.fill: parent
-        z: 1000
-        active: !root.loggedIn
-        sourceComponent: Rectangle {
-            color: Kirigami.Theme.backgroundColor
-            Kirigami.Theme.colorSet: Kirigami.Theme.Window
-            Kirigami.Theme.inherit: false
-
-            Loader {
-                anchors.fill: parent
-                active: Client.connected && root.connection.state === "CONNECTION_STATE_NEED_LOGIN"
-                sourceComponent: LoginPage {}
-            }
-
-            Kirigami.PlaceholderMessage {
-                anchors.centerIn: parent
-                width: parent.width - Kirigami.Units.gridUnit * 4
-                visible: !Client.connected || root.connection.state === undefined
-                         || root.connection.state === "CONNECTION_STATE_STARTING"
-                icon.name: Client.connected ? "network-connect" : "network-disconnect"
-                text: Client.connected ? qsTr("Starting whatevrd…") : qsTr("Not connected to whatevrd")
-                explanation: Client.connected ? "" :
-                    qsTr("Start the daemon with:\nsystemctl --user enable --now whatevrd.socket\n\nSocket: %1\n%2")
-                        .arg(Client.socketPath).arg(Client.lastError)
-            }
-        }
-    }
-
-    // a status line while whatsapp itself is unreachable
-    footer: QQC2.ToolBar {
-        visible: root.loggedIn && root.connection.state !== "CONNECTION_STATE_ONLINE"
-        contentItem: RowLayout {
-            QQC2.BusyIndicator {
-                running: parent.visible && root.connection.state === "CONNECTION_STATE_CONNECTING"
-                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                Layout.preferredWidth: Layout.preferredHeight
-            }
-            QQC2.Label {
-                Layout.fillWidth: true
-                text: root.connection.detail || qsTr("Not connected to WhatsApp")
-                elide: Text.ElideRight
-            }
-            QQC2.Button {
-                visible: root.connection.can_reconnect === true
-                text: qsTr("Reconnect")
-                icon.name: "view-refresh"
-                onClicked: Client.call("daemon_reconnect")
-            }
         }
     }
 }

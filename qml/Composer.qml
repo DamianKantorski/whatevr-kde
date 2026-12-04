@@ -106,6 +106,63 @@ QQC2.Control {
         onAccepted: composer.addFiles(selectedFiles.map(u => Desktop.localPath(u)))
     }
 
+    // the emoji hints float just above the composer, over the empty strip the
+    // transcript keeps under its newest bubble (hintRoom)
+    // the strip's own height (a button plus its 2 px paddings), the gap
+    // between it and the composer, and a gap above it
+    readonly property real hintRoom: hintProbe.implicitHeight + 4 + Kirigami.Units.smallSpacing * 3
+    QQC2.ToolButton {
+        id: hintProbe
+        visible: false
+        text: "🙂"
+        font.pixelSize: Math.round(Settings.chatPixelSize * 1.4)
+    }
+    EmojiHints {
+        id: hints
+        z: 10
+        x: composer.leftPadding
+        width: Math.min(implicitWidth, composer.availableWidth)
+        y: -height - Kirigami.Units.smallSpacing
+        word: composer.hintWord
+        onChosen: e => composer.applyHint(e)
+        background: Rectangle {
+            radius: Kirigami.Units.cornerRadius * 2
+            color: Kirigami.Theme.backgroundColor
+            border.width: 1
+            border.color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
+        }
+    }
+
+    // The style's spell checker (an Instantiator inside the TextArea) guesses
+    // the language of every sentence, and to guess it loads the dictionary
+    // of each installed language, kept for the life of the program: 320 MB
+    // here. One language unless the user asks for the guessing.
+    Connections {
+        id: spellHook
+        target: null
+        ignoreUnknownSignals: true
+        function onObjectChanged() { composer.tameSpellcheck() }
+    }
+    function tameSpellcheck() {
+        const h = spellHook.target ? spellHook.target.object : null;
+        if (h && "autoDetectLanguageDisabled" in h)
+            h.autoDetectLanguageDisabled = !Settings.spellAutoLanguage;
+    }
+    Connections {
+        target: Settings
+        function onTypingChanged() { composer.tameSpellcheck() }
+    }
+    Component.onCompleted: {
+        for (let i = 0; i < input.data.length; ++i) {
+            const o = input.data[i];
+            if (o && "object" in o && "asynchronous" in o && "active" in o) {
+                spellHook.target = o;
+                break;
+            }
+        }
+        tameSpellcheck();
+    }
+
     contentItem: ColumnLayout {
         spacing: Kirigami.Units.smallSpacing
 
@@ -247,13 +304,6 @@ QQC2.Control {
                 QQC2.ToolTip.text: text
                 onClicked: Outbox.cancel(composer.chatId)
             }
-        }
-
-        EmojiHints {
-            id: hints
-            Layout.fillWidth: true
-            word: composer.hintWord
-            onChosen: e => composer.applyHint(e)
         }
 
         RowLayout {

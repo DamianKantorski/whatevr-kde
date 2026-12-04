@@ -111,6 +111,12 @@
   </categories>
 
   <releases>
+    <release version="0.6.8" date="2026-12-04">
+      <description>
+        <p>Less memory: spell checking no longer guesses the language of each sentence, which loaded the dictionary of every installed language (over 300 MB with many installed); it can be turned back on in the settings. Two minutes after the window is hidden to the tray it is let go entirely; the connection, notifications and the unread count keep running, and the tray icon, a notification or starting the app again bring it back with the same tabs. Started with --hidden, no window is made until asked for.</p>
+        <p>Bubbles in the iMessage / BlueBubbles style, rounder and with a tail on the last bubble of a run, with a small gap between bubbles. The emoji hints float above the composer and the arrow-key choice is marked. A single tab no longer shows scrolled out of the strip.</p>
+      </description>
+    </release>
     <release version="0.6.7" date="2026-12-04">
       <description>
         <p>Tabs that don't fit scroll like a browser's: with the wheel or the arrows at the ends of the strip, whose hidden edge fades out. Tabs are rounded.</p>

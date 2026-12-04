@@ -47,6 +47,9 @@ class Settings : public QObject
     Q_PROPERTY(QColor otherBubble READ otherBubble WRITE setOtherBubble NOTIFY bubblesChanged)
 
     Q_PROPERTY(bool spellcheck READ spellcheck WRITE setSpellcheck NOTIFY typingChanged)
+    // guess the language of each sentence: Sonnet loads the dictionary of
+    // every installed language to do it (hundreds of MB), so off by default
+    Q_PROPERTY(bool spellAutoLanguage READ spellAutoLanguage WRITE setSpellAutoLanguage NOTIFY typingChanged)
     // the sender's picture beside a bubble, as Adium did:
     // 0 none, 1 the others', 2 the others' and mine
     Q_PROPERTY(int bubbleAvatars READ bubbleAvatars WRITE setBubbleAvatars NOTIFY bubblesChanged)
@@ -88,6 +91,8 @@ public:
 
     bool spellcheck() const { return m_spellcheck; }
     void setSpellcheck(bool on);
+    bool spellAutoLanguage() const { return m_spellAutoLanguage; }
+    void setSpellAutoLanguage(bool on);
     bool emojiHints() const { return m_emojiHints; }
     int mediaQuality() const { return m_mediaQuality; }
     void setMediaQuality(int quality);
@@ -110,7 +115,7 @@ public:
     Q_INVOKABLE void useThemeBubble(bool own);
     // Ctrl+wheel anywhere in the window zooms (taken before any list or
     // scroll view under the pointer can scroll with it)
-    void attachZoom(QWindow *window);
+    Q_INVOKABLE void attachZoom(QWindow *window);
     Q_INVOKABLE void zoomIn();
     Q_INVOKABLE void zoomOut();
     Q_INVOKABLE void zoomReset();
@@ -139,6 +144,7 @@ private:
     QColor m_ownBubble;
     QColor m_otherBubble;
     bool m_spellcheck = true;
+    bool m_spellAutoLanguage = false;
     bool m_emojiHints = true;
     int m_mediaQuality = 0;
     int m_bubbleAvatars = 0;

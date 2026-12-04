@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(whatevr-kde VERSION 0.6.7 LANGUAGES CXX)
+project(whatevr-kde VERSION 0.6.8 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,6 +47,7 @@ qt_add_qml_module(whatevr-kde
         src/pbconvert.h src/pbconvert.cpp
     QML_FILES
         qml/Main.qml
+        qml/AppWindow.qml
         qml/LoginPage.qml
         qml/ChatListPane.qml
         qml/ChatPane.qml
