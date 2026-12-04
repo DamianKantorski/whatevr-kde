@@ -111,6 +111,12 @@
   </categories>
 
   <releases>
+    <release version="0.6.7" date="2026-12-04">
+      <description>
+        <p>Tabs that don't fit scroll like a browser's: with the wheel or the arrows at the ends of the strip, whose hidden edge fades out. Tabs are rounded.</p>
+        <p>Less memory: at most four malloc arenas, a smaller in-memory thumbnail cache, spell checking only in the field being written in, and one decode of a photo background for all panes.</p>
+      </description>
+    </release>
     <release version="0.6.6" date="2026-12-03">
       <description>
         <p>Less work for each bubble handed a new message while scrolling: day separators and times are worked out without the C library's time zone lookup, and the bubble's strings skip a per-call context lookup.</p>

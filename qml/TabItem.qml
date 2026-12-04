@@ -94,20 +94,24 @@ QQC2.AbstractButton {
     }
 
     background: Rectangle {
-        radius: Kirigami.Units.cornerRadius
+        // rounded like a browser's tabs
+        radius: Math.min(height / 2, Kirigami.Units.cornerRadius * 1.6)
         color: tab.dropMode === "merge" ? Qt.alpha(Kirigami.Theme.highlightColor, 0.35)
              : tab.isCurrent ? Kirigami.Theme.backgroundColor
              : tab.hovered ? Qt.alpha(Kirigami.Theme.textColor, 0.08) : "transparent"
         border.color: tab.dropMode === "merge" || tab.isCurrent ? Kirigami.Theme.highlightColor : "transparent"
         border.width: tab.dropMode === "merge" ? 2 : 1
-        // the current tab's underline
+        // the current tab's underline, between the corners
         Rectangle {
             visible: tab.isCurrent
             anchors.bottom: parent.bottom
+            anchors.bottomMargin: 1
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.margins: 1
+            anchors.leftMargin: parent.radius
+            anchors.rightMargin: parent.radius
             height: 2
+            radius: 1
             color: Kirigami.Theme.highlightColor
         }
         // where a reordered tab would go
