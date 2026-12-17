@@ -10,16 +10,20 @@ import "Helpers.js" as H
 //   Ctrl+click or middle click: open it beside the chats of the current tab
 Item {
     id: page
-
     required property View chats
+    property string service: "whatsapp"
+    property string title: qsTr("Chats")
     property bool collapsed: false
     property bool showArchived: false
     property string filter: "CHAT_FILTER_ALL"
     property var searchResults: []
+    // the text the shown results are for: while it differs, a search is under way
+    property string searchedFor: ""
     readonly property bool searching: !collapsed && searchField.text.length > 0
 
     View {
         id: filteredView
+        service: page.service
         view: "chats"
         params: ({filter: page.filter, archived: page.showArchived})
         limit: 500
@@ -28,9 +32,14 @@ Item {
 
     NewChatDialog { id: newChatDialog }
 
+    function openNewChat() {
+        newChatDialog.open();
+    }
+
     Shortcut {
         sequence: "Ctrl+N"
-        onActivated: newChatDialog.open()
+        enabled: page.visible
+        onActivated: page.openNewChat()
     }
 
     QQC2.Menu {
@@ -86,19 +95,20 @@ Item {
                 Kirigami.Heading {
                     visible: !page.collapsed
                     level: 2
-                    text: page.showArchived ? qsTr("Archived") : qsTr("Chats")
+                    text: page.showArchived ? qsTr("Archived") : page.title
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.smallSpacing
                 }
                 QQC2.ToolButton {
+                    // a new chat, by phone number
                     icon.name: "list-add"
                     display: QQC2.AbstractButton.IconOnly
                     text: qsTr("New chat (Ctrl+N)")
                     Layout.alignment: Qt.AlignHCenter
                     QQC2.ToolTip.text: text
                     QQC2.ToolTip.visible: hovered
-                    onClicked: newChatDialog.open()
+                    onClicked: page.openNewChat()
                 }
                 QQC2.ToolButton {
                     visible: !page.collapsed
@@ -133,21 +143,33 @@ Item {
         QQC2.ToolBar {
             visible: !page.collapsed
             Layout.fillWidth: true
-            contentItem: Kirigami.SearchField {
+            contentItem: QuietSearchField {
+                // Ctrl+F: here while no chat is open; with one, it searches the chat
+                shortcuts: Workspace.focusChat ? [] : [StandardKey.Find]
                 id: searchField
                 placeholderText: qsTr("Search chats…")
-                delaySearch: true
                 onAccepted: {
                     if (!text) {
                         page.searchResults = [];
+                        page.searchedFor = "";
                         return;
                     }
-                    Client.call("search_chats", {query: text, limit: 100}, (res, err) => {
-                        if (res && searchField.text === text)
-                            page.searchResults = res.chats;
+                    Messenger.callOn(page.service, "search_chats", {query: text, limit: 100}, (res, err) => {
+                        if (searchField.text !== text)
+                            return;
+                        page.searchResults = res ? res.chats : [];
+                        page.searchedFor = text;
                     });
                 }
             }
+        }
+
+        SearchingIndicator {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            visible: page.searching && page.searchedFor !== searchField.text
+            text: qsTr("Searching…")
         }
 
         QQC2.ScrollView {
@@ -174,7 +196,7 @@ Item {
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 4
-            visible: list.count === 0 && !page.collapsed
+            visible: list.count === 0 && !page.collapsed && !(page.searching && page.searchedFor !== searchField.text)
             icon.name: page.searching ? "search" : "dialog-messages"
             text: page.searching ? qsTr("Nothing found")
                                  : (page.chats.ready ? qsTr("No chats") : qsTr("Loading…"))
@@ -231,17 +253,17 @@ Item {
                 QQC2.MenuItem {
                     text: del.chat.pinned ? qsTr("Unpin") : qsTr("Pin")
                     icon.name: "pin"
-                    onTriggered: Client.call("chat_pin", {chat_id: del.chat.id, pinned: !del.chat.pinned})
+                    onTriggered: Messenger.call("chat_pin", {chat_id: del.chat.id, pinned: !del.chat.pinned})
                 }
                 QQC2.MenuItem {
                     text: del.chat.muted ? qsTr("Unmute") : qsTr("Mute")
                     icon.name: del.chat.muted ? "notifications" : "notifications-disabled"
-                    onTriggered: Client.call("chat_mute", {chat_id: del.chat.id, muted: !del.chat.muted, duration_ms: 0})
+                    onTriggered: Messenger.call("chat_mute", {chat_id: del.chat.id, muted: !del.chat.muted, duration_ms: 0})
                 }
                 QQC2.MenuItem {
                     text: del.chat.archived ? qsTr("Unarchive") : qsTr("Archive")
                     icon.name: "archive-insert"
-                    onTriggered: Client.call("chat_archive", {chat_id: del.chat.id, archived: !del.chat.archived})
+                    onTriggered: Messenger.call("chat_archive", {chat_id: del.chat.id, archived: !del.chat.archived})
                 }
                 QQC2.MenuItem {
                     text: qsTr("Mark as read")

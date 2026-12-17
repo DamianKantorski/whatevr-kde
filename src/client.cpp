@@ -1,5 +1,7 @@
 #include "client.h"
 
+#include <QVersionNumber>
+
 #include "pbconvert.h"
 #include "view.h"
 
@@ -51,7 +53,7 @@ QByteArray encodeVarint(quint64 n)
 } // namespace
 
 Client::Client(QObject *parent)
-    : QObject(parent)
+    : Service(parent)
     , m_path(defaultSocket())
 {
     s_instance = this;
@@ -76,6 +78,10 @@ Client::Client(QObject *parent)
 
 Client::~Client()
 {
+    // the socket, a member, would report its closing to us half gone
+    disconnect(&m_sock, nullptr, this, nullptr);
+    m_sock.abort();
+    m_pending.clear();
     stopDaemon();
     if (s_instance == this)
         s_instance = nullptr;
@@ -83,7 +89,8 @@ Client::~Client()
 
 Client *Client::create(QQmlEngine *engine, QJSEngine *)
 {
-    auto *c = s_instance ? s_instance : new Client;
+    auto *c = s_instance ? s_instance : new Client(nullptr);
+    QQmlEngine::setObjectOwnership(c, QQmlEngine::CppOwnership);
     c->m_engine = engine;
     return c;
 }
@@ -183,8 +190,10 @@ void Client::onDisconnected()
         if (p.reply)
             p.reply({}, err);
     }
-    if (was)
+    if (was) {
         Q_EMIT connectedChanged();
+        Q_EMIT serviceConnectedChanged();
+    }
     m_retry.start();
 }
 
@@ -379,6 +388,7 @@ void Client::handleResponse(const v2::Response &resp)
         setError({});
         qCInfo(lcClient) << "hello:" << pb::qstr(h.daemon()) << m_version;
         Q_EMIT connectedChanged();
+        Q_EMIT serviceConnectedChanged();
         return;
     }
 
@@ -421,4 +431,10 @@ void Client::handleResponse(const v2::Response &resp)
     }
     if (p.reply)
         p.reply(result.toMap(), error.toMap());
+}
+
+bool Client::daemonAtLeast(const QString &version) const
+{
+    const QVersionNumber have = QVersionNumber::fromString(m_version);
+    return !have.isNull() && have >= QVersionNumber::fromString(version);
 }

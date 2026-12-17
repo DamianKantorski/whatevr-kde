@@ -1,6 +1,7 @@
 #include "outbox.h"
 
 #include "client.h"
+#include "service.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -419,11 +420,23 @@ void Outbox::finished(const Item &item, const Prepared &prepared)
                              {u"reply_to"_s, item.replyTo},
                              {u"as_document"_s, item.asDocument},
                              {u"key"_s, Client::instance()->newKey()}};
-    // the daemon copies the file before it answers: ours can go then
-    // (a failed send is shown by Main.qml from Client.requestFailed)
-    Client::instance()->call(u"send_media"_s, params, [prepared](const QVariantMap &, const QVariantMap &) {
+    // whatevrd copies the file before it answers: ours can go then
+    Service *service = Service::byName(Service::nameForId(item.chatId));
+    if (!service) {
         if (prepared.temp)
             QFile::remove(prepared.path);
+        next();
+        return;
+    }
+    QPointer<Outbox> self(this);
+    const QString chatId = item.chatId;
+    service->call(u"send_media"_s, params, [prepared, self, chatId](const QVariantMap &, const QVariantMap &error) {
+        if (prepared.temp)
+            QFile::remove(prepared.path);
+        // whatevrd's failures reach Main.qml through Client.requestFailed
+        Q_UNUSED(error);
+        Q_UNUSED(self);
+        Q_UNUSED(chatId);
     });
     next();
 }

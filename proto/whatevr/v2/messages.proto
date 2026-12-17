@@ -155,6 +155,17 @@ message MessageRow {
     Waiting waiting = 53;
     Unsupported unsupported = 54;
   }
+  // Kmessaging only (not in whatevr): the text with its formatting as
+  // StyledText (Telegram's entities); spoilers sit between U+0005 n U+0006
+  // and U+0007 for the frontend to hide or show
+  string text_html = 1001;
+  // Kmessaging only: messages with the same key were sent together as one
+  // album (Telegram's media_album_id; the parts of one Messenger/Instagram
+  // message). The app shows them as one bubble (src/messagegroups.h)
+  string album_key = 1002;
+  // the order within the album where the time does not tell (the parts of
+  // one message all have its time): the part's number, Telegram's id
+  int64 album_order = 1003;
 }
 
 enum MessageStatus {
@@ -274,6 +285,10 @@ message Sticker {
   string sticker_id = 2;
   bool animated = 3;
   bool lottie = 4;
+  // Kmessaging only (not in whatevr): set for Telegram's animated emoji, a
+  // one-emoji message drawn as a sticker; a click plays an effect over the
+  // chat on both sides (emoji_click)
+  string animated_emoji = 1001;
 }
 
 message Location {
@@ -640,6 +655,10 @@ message SendMedia {
   // answers the first one's result; the same key with other params is
   // INVALID_PARAMS. empty is no key
   string key = 8;
+  // a recorded voice message (push to talk) rather than an audio file: the
+  // file must be Opus in Ogg, as whatsapp records them; the daemon works
+  // out its waveform (with ffmpeg; without it the bubble is flat)
+  bool voice = 9;
 }
 
 message SendSticker {
@@ -656,10 +675,21 @@ message SendResult {
   string message_id = 1;
 }
 
+// takes back a send of ours that has not gone out (PENDING) or never will
+// (FAILED): it leaves the queue and every view, an upload under way stops.
+// NOT_FOUND for no such send, REJECTED for one that went out
+message SendCancel {
+  string message_id = 1;
+}
+
 // "" removes our reaction
 message MessageReact {
   string message_id = 1;
   string emoji = 2;
+  // the emoji clicked (a chip, a quick reaction): where a person may keep
+  // several emoji on one message (Session), that one is added or taken back
+  // alone; services with one reaction each go by emoji
+  string toggle = 3;
 }
 
 message MessageEdit {

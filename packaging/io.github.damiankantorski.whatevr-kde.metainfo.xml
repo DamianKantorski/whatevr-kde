@@ -111,6 +111,12 @@
   </categories>
 
   <releases>
+    <release version="0.7.0" date="2026-12-17">
+      <description>
+        <p>Voice messages (recorded in Opus; needs whatevrd 0.9.1.2, now built in from the whatevr fork). Photos and videos sent together show as one album bubble, with a menu and reactions per photo, and the viewer steps through an album or the chat's media with the arrow keys. Forwarding to one or more chats, search in a chat (Ctrl+F), and link previews fetched for links the sender's app sent without one.</p>
+        <p>Settings in a window of their own, with autostart, a storage page (cache limit and clearing), 3D and scattered bubbles, your own photo beside your messages and a mountains background. Clean quit, Breeze icons and portal file dialogs outside Plasma, and the native Arch build is always x86-64-v3.</p>
+      </description>
+    </release>
     <release version="0.6.8" date="2026-12-04">
       <description>
         <p>Less memory: spell checking no longer guesses the language of each sentence, which loaded the dictionary of every installed language (over 300 MB with many installed); it can be turned back on in the settings. Two minutes after the window is hidden to the tray it is let go entirely; the connection, notifications and the unread count keep running, and the tray icon, a notification or starting the app again bring it back with the same tabs. Started with --hidden, no window is made until asked for.</p>

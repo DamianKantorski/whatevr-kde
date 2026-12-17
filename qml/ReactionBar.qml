@@ -73,9 +73,10 @@ Row {
                 return names.join(", ") + (more > 0 ? qsTr(" and %n other(s)", "", more) : "");
             }
 
-            onClicked: Client.call("message_react", {
+            onClicked: Messenger.call("message_react", {
                 message_id: bar.message.id,
-                emoji: chip.modelData.mine ? "" : chip.modelData.emoji
+                emoji: chip.modelData.mine ? "" : chip.modelData.emoji,
+                toggle: chip.modelData.emoji
             })
         }
     }

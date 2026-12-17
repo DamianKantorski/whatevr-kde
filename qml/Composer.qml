@@ -28,6 +28,28 @@ QQC2.Control {
 
     function focusInput() { input.forceActiveFocus() }
 
+    // the microphone: a voice message, sent when stopped. WhatsApp's need a
+    // whatevrd that sends voice messages (0.9.1.2, the fork); an
+    // older one would send the recording as a file
+    readonly property bool voiceAvailable: chatId !== "" && Client.daemonVersion !== "" && Client.daemonAtLeast("0.9.1.2")
+    readonly property bool voiceMode: voiceAvailable && !composer.readOnly && !composer.editing
+                                      && input.length === 0 && composer.attachments.length === 0
+    VoiceRecorder {
+        id: recorder
+        onRecordingChanged: Messenger.call("chat_typing", {chat_id: composer.chatId, recording: recording})
+        onFinished: (path, ms, wave) => {
+            // a slip of the finger
+            if (ms < 700)
+                return;
+            // the daemon works out its waveform
+            const p = {chat_id: composer.chatId, path: path, voice: true, key: Messenger.newKey()};
+            if (composer.replyTo)
+                p.reply_to = composer.replyTo.id;
+            Messenger.call("send_media", p);
+            composer.replyTo = null;
+        }
+    }
+
     // emoji: at the cursor, from the picker or a hint
     function insertEmoji(e) {
         input.insert(input.cursorPosition, e);
@@ -35,23 +57,26 @@ QQC2.Control {
     }
     // the word an emoji hint is for (":query" for a lookup), "" for none
     property string dismissedHint: ""
+    // hints follow typing: the cursor where the last keystroke left it.
+    // Moved elsewhere (arrows, a click) it passes words by without a strip
+    // taking the arrows; ↓ lets go of the word being typed too
+    property int hintCursor: -1
     readonly property string hintWord: {
-        if (!Settings.emojiHints || composer.readOnly || !input.activeFocus)
+        if (!Settings.emojiHints || composer.readOnly || !input.activeFocus
+                || input.cursorPosition !== hintCursor)
             return "";
         const w = EmojiModel.hintWord(input.text.substring(0, input.cursorPosition));
         return w === dismissedHint ? "" : w;
     }
+    function releaseHint() {
+        hintCursor = -1;
+    }
     function applyHint(e) {
+        // the word typed so far ("serc", or ":serce" for a lookup) becomes the emoji
         const cur = input.cursorPosition;
-        if (hints.lookup) {
-            // ":serce" becomes the heart
-            const start = cur - composer.hintWord.length;
-            input.remove(start, cur);
-            input.insert(start, e);
-        } else {
-            // "kocham" stays and gets its heart
-            input.insert(cur, " " + e);
-        }
+        const start = cur - composer.hintWord.length;
+        input.remove(start, cur);
+        input.insert(start, e);
         EmojiModel.markUsed(e);
         dismissedHint = "";
         focusInput();
@@ -332,11 +357,47 @@ QQC2.Control {
                     id: emojiPicker
                     y: -height - Kirigami.Units.smallSpacing
                     onPicked: e => composer.insertEmoji(e)
-                    onClosed: composer.focusInput()
+                    onClosed: {
+                        composer.focusInput();
+                        // no hint for what the picker just put in
+                        Qt.callLater(composer.releaseHint);
+                    }
+                }
+            }
+
+            // while recording: in place of the text field
+            RowLayout {
+                visible: recorder.recording
+                Layout.fillWidth: true
+                Rectangle {
+                    width: Kirigami.Units.smallSpacing * 2.5
+                    height: width
+                    radius: width / 2
+                    color: Kirigami.Theme.negativeTextColor
+                    SequentialAnimation on opacity {
+                        running: recorder.recording
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.25; duration: 600 }
+                        NumberAnimation { to: 1; duration: 600 }
+                    }
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Recording %1").arg(Desktop.formatDuration(recorder.durationMs))
+                    font.pixelSize: Settings.chatPixelSize
+                }
+                QQC2.ToolButton {
+                    icon.name: "edit-delete"
+                    display: QQC2.AbstractButton.IconOnly
+                    text: qsTr("Discard the recording")
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: recorder.cancel()
                 }
             }
 
             QQC2.ScrollView {
+                visible: !recorder.recording
                 Layout.fillWidth: true
                 Layout.maximumHeight: Kirigami.Units.gridUnit * 8
                 QQC2.TextArea {
@@ -350,26 +411,78 @@ QQC2.Control {
                     background: Item {}
                     font.pixelSize: Settings.chatPixelSize
                     // KDE's spell checking (Sonnet): misspellings underlined,
-                    // suggestions and the language in the context menu. Only
-                    // in the field being written in: every field would load
-                    // the dictionaries (~20 MB) of its own
+                    // suggestions and the language in the context menu. The
+                    // dictionary is loaded once per language and shared by
+                    // every field (Sonnet's speller cache); only the field
+                    // being written in runs the highlighter
                     Kirigami.SpellCheck.enabled: Settings.spellcheck && !composer.readOnly
                                                  && (activeFocus || length > 0)
-                    onTextChanged: if (length > 0 && activeFocus) composer.typed()
+                    onTextChanged: {
+                        if (length > 0 && activeFocus)
+                            composer.typed();
+                        // after the cursor has moved with the text
+                        Qt.callLater(() => composer.hintCursor = input.activeFocus ? input.cursorPosition : -1);
+                    }
+                    // the right Shift held (its key code: 62 under X11 and
+                    // Wayland alike), for Right Shift+↑
+                    property bool rightShift: false
+                    Keys.onReleased: event => {
+                        if (event.key === Qt.Key_Shift)
+                            rightShift = false;
+                    }
+
+                    // The style's context menu asks canPaste and calls
+                    // paste(): with a picture in the clipboard (a
+                    // screenshot) Paste is there too, and adds it as a file
+                    readonly property bool canPaste: !readOnly && (Desktop.clipboardHasImage || clipboardText.length > 0)
+                    property string clipboardText: ""
+                    Connections {
+                        target: Desktop
+                        function onClipboardChanged() { input.clipboardText = Desktop.clipboardText() }
+                    }
+                    Component.onCompleted: clipboardText = Desktop.clipboardText()
+                    function paste() {
+                        const img = Desktop.clipboardImageToFile();
+                        if (img) {
+                            composer.addFiles([img]);
+                            return;
+                        }
+                        const t = Desktop.clipboardText();
+                        if (!t)
+                            return;
+                        if (selectedText.length > 0)
+                            remove(selectionStart, selectionEnd);
+                        insert(cursorPosition, t);
+                    }
                     Keys.onPressed: event => {
-                        // the emoji hints get the keys they need first
+                        if (event.key === Qt.Key_Shift) {
+                            rightShift = event.nativeScanCode === 62;
+                            return;
+                        }
+                        // Right Shift+↑: the emoji picker, for the keyboard
+                        // (recently used first, type to search)
+                        if (event.key === Qt.Key_Up && rightShift && (event.modifiers & Qt.ShiftModifier)) {
+                            event.accepted = true;
+                            emojiPicker.openForKeys();
+                            return;
+                        }
+                        // the emoji hints get the keys they need first; ←/→
+                        // pick an emoji while the strip shows (Esc or ↓ give
+                        // them back to the cursor), Shift/Ctrl+arrows still edit
                         if (hints.visible) {
                             const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;
                             if ((event.key === Qt.Key_Tab) || (enter && hints.lookup)) {
                                 event.accepted = hints.acceptCurrent();
                                 if (event.accepted)
                                     return;
-                            } else if (hints.lookup && event.key === Qt.Key_Right) {
+                            } else if (event.key === Qt.Key_Right && !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier))) {
                                 hints.move(1); event.accepted = true; return;
-                            } else if (hints.lookup && event.key === Qt.Key_Left) {
+                            } else if (event.key === Qt.Key_Left && !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier))) {
                                 hints.move(-1); event.accepted = true; return;
                             } else if (event.key === Qt.Key_Escape) {
                                 composer.dismissedHint = composer.hintWord; event.accepted = true; return;
+                            } else if (event.key === Qt.Key_Down && !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier))) {
+                                composer.releaseHint(); event.accepted = true; return;
                             }
                         }
                         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -396,7 +509,19 @@ QQC2.Control {
                 }
             }
 
+            // a voice message: the microphone starts it, then it sends it
             QQC2.ToolButton {
+                visible: composer.voiceMode || recorder.recording
+                icon.name: recorder.recording ? "document-send" : "audio-input-microphone"
+                display: QQC2.AbstractButton.IconOnly
+                text: recorder.recording ? qsTr("Send the voice message") : qsTr("Record a voice message")
+                QQC2.ToolTip.text: recorder.error || text
+                QQC2.ToolTip.visible: hovered || recorder.error !== ""
+                onClicked: recorder.recording ? recorder.stop() : recorder.start()
+            }
+
+            QQC2.ToolButton {
+                visible: !composer.voiceMode && !recorder.recording
                 icon.name: composer.editing ? "dialog-ok-apply" : "document-send"
                 display: QQC2.AbstractButton.IconOnly
                 text: composer.editing ? qsTr("Save") : qsTr("Send")

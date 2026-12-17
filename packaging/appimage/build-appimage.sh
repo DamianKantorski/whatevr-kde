@@ -37,6 +37,15 @@ copy "$QT_PLUGINS/kf6/kirigami" plugins/kf6
 copy "$QT_PLUGINS/kf6/sonnet" plugins/kf6
 copy "$QT_PLUGINS/kf6/kwindowsystem" plugins/kf6
 copy "$QT_PLUGINS/multimedia" plugins
+# okna plików i jasny/ciemny wygląd z pulpitu przez XDG Desktop Portal (poza
+# Plasmą; AppRun go wybiera)
+[[ -f "$QT_PLUGINS/platformthemes/libqxdgdesktopportal.so" ]] \
+    || fail "brak wtyczki libqxdgdesktopportal.so (pakiet qt6-xdgdesktopportal-platformtheme; przebuduj obraz Dockera)"
+mkdir -p "$APPDIR/usr/plugins/platformthemes"
+cp -a "$QT_PLUGINS/platformthemes/libqxdgdesktopportal.so" "$APPDIR/usr/plugins/platformthemes/"
+# ikony Breeze: poza Plasmą (Cinnamon, GNOME) motyw systemu nie zna nazw ikon KDE
+copy /usr/share/icons/breeze share/icons
+copy /usr/share/icons/breeze-dark share/icons
 
 export QMAKE=/usr/lib/qt6/bin/qmake
 export QML_SOURCES_PATHS="$ROOT/qml:$QT_QML/org/kde/desktop"
@@ -44,7 +53,7 @@ export EXTRA_PLATFORM_PLUGINS="libqwayland-generic.so;libqwayland-egl.so"
 export EXTRA_QT_MODULES="waylandclient;svg"
 export LD_LIBRARY_PATH="$APPDIR/usr/lib:${LD_LIBRARY_PATH:-}"
 extra_libs=()
-for so in "$APPDIR"/usr/plugins/kf6/*/*.so "$APPDIR"/usr/plugins/kf6/kirigami/*/*.so "$APPDIR"/usr/plugins/multimedia/*.so \
+for so in "$APPDIR"/usr/plugins/platformthemes/*.so "$APPDIR"/usr/plugins/kf6/*/*.so "$APPDIR"/usr/plugins/kf6/kirigami/*/*.so "$APPDIR"/usr/plugins/multimedia/*.so \
           "$APPDIR"/usr/qml/org/kde/desktop/*.so "$APPDIR"/usr/qml/org/kde/qqc2desktopstyle/*/*.so; do
     [[ -f "$so" ]] && extra_libs+=(--deploy-deps-only "$so")
 done

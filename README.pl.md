@@ -12,7 +12,9 @@
 
 Natywny klient WhatsApp dla KDE Plasma: Qt 6 + Kirigami (C++/QML), bez
 przeglądarki. Cała komunikacja z WhatsApp to demon
-[whatevrd](https://github.com/codelif/whatevr) (Go, whatsmeow), a to jest
+[whatevrd](https://github.com/codelif/whatevr) (Go, whatsmeow), budowanego z
+[naszego forka](https://github.com/DamianKantorski/whatevr) (0.9.1 plus
+cofanie wysyłki i wiadomości głosowe), a to jest
 tylko frontend łączący się z nim przez jego protokół (protobuf na gnieździe
 uniksowym, `PROTOCOL.md` w repozytorium whatevr).
 
@@ -22,7 +24,7 @@ uniksowym, `PROTOCOL.md` w repozytorium whatevr).
 - karty jak w przeglądarce: każdy otwarty czat ma swoją kartę; kolejność zmienia się przeciąganiem, a karta upuszczona na środek innej łączy się z nią w grupę
 - grupy: kilka czatów obok siebie w jednej karcie (do 6), każdy z własną historią i polem wiadomości; siatka sama dobiera liczbę kolumn do szerokości okna; aktywny czat grupy ma ramkę
 - lista czatów zwijana do kolumny awatarów (z licznikami nieprzeczytanych i kropką „pisze…”); w wąskim oknie zwija się sama
-- ustawienia (przycisk z zębatką albo Ctrl+,): tło czatu (cztery wzory albo własny obraz – jako kafelki lub wypełnienie – z regulacją intensywności), rozmiar tekstu w czacie, skala całego interfejsu, kolory moich i cudzych dymków (kolor tekstu, godzin i linków dobiera się sam pod kątem czytelności), zdjęcia nadawców przy dymkach jak w Adium (rozmówców albo też moje)
+- ustawienia w osobnym oknie (przycisk z zębatką albo Ctrl+,): tło czatu (cztery wzory albo własny obraz – jako kafelki lub wypełnienie – z regulacją intensywności), rozmiar tekstu w czacie, skala całego interfejsu, kolory moich i cudzych dymków (kolor tekstu, godzin i linków dobiera się sam pod kątem czytelności), zdjęcia nadawców przy dymkach jak w Adium (rozmówców albo też moje, z własnym zdjęciem), dymki płaskie, 3D albo porozrzucane; autostart w zasobniku; strona Pamięć z limitem pamięci podręcznej i „Wyczyść pamięć podręczną”
 - skala interfejsu w locie: Ctrl + kółko myszy, Ctrl + plus / minus, Ctrl + 0
 - sprawdzanie pisowni KDE (Sonnet): podkreślenia, poprawki i wybór języka w menu pod prawym przyciskiem; słowniki to pakiety hunspell (np. `hunspell-pl`, `hunspell-en_us`)
 - emotki: okno wyboru z kategoriami i wyszukiwaniem po polsku i angielsku, ostatnio używane, dowolna emotka jako reakcja („+” w menu wiadomości)
@@ -30,12 +32,13 @@ uniksowym, `PROTOCOL.md` w repozytorium whatevr).
 - szkice wiadomości przetrwają zamknięcie aplikacji (po wylogowaniu są czyszczone); aplikacja startuje bez otwartych kart
 - nowy czat po numerze telefonu (przycisk „+” albo Ctrl+N; przy regionie systemu Polska dziewięć cyfr bez kierunkowego = +48)
 - lista czatów: nieprzeczytane, przypięte, wyciszone, „pisze…”, filtr osoby/grupy, archiwum, wyszukiwanie
-- rozmowa: tekst z formatowaniem WhatsApp (`*pogrubienie*`, `_kursywa_`, `~przekreślenie~`, `` `kod` ``), linki, podgląd linków, odpowiedzi (cytaty), przekazane, wiadomości systemowe, separatory dni
-- zdjęcia (miniatura → pobranie → pełny podgląd), filmy (odtwarzacz QtMultimedia, odtwarzanie strumieniowe w trakcie pobierania, przewijanie, pełny ekran), GIF-y, naklejki, albumy
+- rozmowa: tekst z formatowaniem WhatsApp (`*pogrubienie*`, `_kursywa_`, `~przekreślenie~`, `` `kod` ``), linki, podgląd linków (także pobierany przez aplikację dla linków wysłanych bez niego, do wyłączenia), wyszukiwanie w czacie (Ctrl+F), odpowiedzi (cytaty), przekazane, wiadomości systemowe, separatory dni
+- zdjęcia (miniatura → pobranie → pełny podgląd), filmy (odtwarzacz QtMultimedia, odtwarzanie strumieniowe w trakcie pobierania, przewijanie, pełny ekran), GIF-y, naklejki; zdjęcia i filmy wysłane razem jako jeden dymek-album, z menu i reakcjami dla każdego zdjęcia; przeglądarka przełącza ← → po albumie albo mediach czatu
 - pliki: wysyłanie (spinacz, przeciągnij i upuść, Ctrl+V obrazka ze schowka), opcja „wyślij jako plik”, pobieranie, „Zapisz jako…”, „Pokaż w folderze”
 - jakość wysyłanych zdjęć i filmów, jak w aplikacji na telefon: **Standardowa** (zdjęcia do 4 MP, filmy 720p), **HD** (12 MP, 1080p) albo **Oryginał** (pliki bez zmian, filmy tylko przepakowane do MP4); domyślna w ustawieniach, do zmiany przy każdej wysyłce. Zdjęcia idą jako JPEG, filmy jako H.264 + AAC w MP4 przez ffmpeg, pierwszym działającym koderem sprzętowym (NVIDIA NVENC, Intel Quick Sync, VA-API dla Intela i AMD), a bez nich przez x264; gdy koder odmówi przeliczenia pliku, bierze go następny; pliki mieszczące się w limicie idą bez zmian. Podczas przeliczania filmu widać pasek postępu z przyciskiem anulowania
-- wiadomości głosowe i audio: odtwarzanie z falą dźwięku, znacznik „odsłuchano”
-- reakcje: szybkie reakcje z menu, chipy pod dymkiem (kliknięcie swojej cofa ją)
+- wiadomości głosowe i audio: odtwarzanie z falą dźwięku, znacznik „odsłuchano”; nagrywanie i wysyłanie wiadomości głosowych (przycisk mikrofonu w pustym polu; potrzebny whatevrd 0.9.1.2, jak w pakietach)
+- przekazywanie dalej do jednego lub kilku czatów
+- reakcje: szybkie reakcje z menu, chipy pod dymkiem (kliknięcie swojej cofa ją); prawy Shift + ↑ otwiera wybór emotek na ostatnio użytych
 - edycja wiadomości (menu albo strzałka w górę w pustym polu), usuwanie u siebie i dla wszystkich, gwiazdki
 - „pisze…” w obie strony, potwierdzenia odczytu (✓ / ✓✓ / niebieskie ✓✓)
 - powiadomienia KNotification z odpowiedzią bezpośrednio z powiadomienia; demon decyduje, co zasługuje na powiadomienie (wyciszenia, otwarty czat), a jego własne powiadomienia są wtedy wyłączone
@@ -64,7 +67,7 @@ Lokalne zbudowanie i instalacja: `packaging/flatpak/build-local.sh`.
 ## Pakiet Arch Linux (zalecane na Archu)
 
 Jeden pakiet zawiera wszystko: demona `whatevrd` (i `whattui`), zbudowanego ze
-źródeł wydania [whatevr](https://github.com/codelif/whatevr), oraz ten frontend.
+[naszego forka whatevr](https://github.com/DamianKantorski/whatevr), oraz ten frontend.
 Zastępuje `whatevr-bin`/`whatevr` z AUR (pacman zaproponuje ich usunięcie).
 
 ```fish
@@ -73,7 +76,12 @@ makepkg -siC
 systemctl --user enable --now whatevrd.socket   # tylko za pierwszym razem
 ```
 
-Wersję demona ustawia `_whatevrver` w `PKGBUILD` (razem z sumą `sha256sums`).
+Demona ustawiają `_whatevrver` i `_whatevrcommit` w `PKGBUILD` (razem z sumą `sha256sums`).
+
+`./build-local.sh arch` na Archu/CachyOS buduje pakiet natywnie, bez Dockera
+(`packaging/arch/build-native.sh`), zawsze dla x86-64-v3 (Intel od Haswella,
+każdy AMD Zen), niezależnie od `-march` w `/etc/makepkg.conf`;
+`./build-local.sh arch-v3` daje pakiet `x86_64_v3`.
 Budowanie potrzebuje dostępu do sieci (moduły Go).
 
 ## Pakiety do wydania
@@ -91,11 +99,11 @@ Budowanie potrzebuje dostępu do sieci (moduły Go).
 ```fish
 ./build-local.sh                 # wszystko (Docker albo DOCKER=podman, do Flatpaka flatpak-builder)
 ./build-local.sh deb appimage    # wybrane: deb, appimage, arch, flatpak
-git push origin main v0.6.8
-./release.sh v0.6.8              # wymaga gh (gh auth login); opis z docs/release-notes/v0.6.8.md
+git push origin main v0.7.0
+./release.sh v0.7.0              # wymaga gh (gh auth login); opis z docs/release-notes/v0.7.0.md
 ```
 
-Każdy pakiet zawiera też demona `whatevrd` (wersja: `_whatevrver` w `packaging/arch/PKGBUILD`).
+Każdy pakiet zawiera też demona `whatevrd` (wersja: `_whatevrver` i `_whatevrcommit` w `packaging/arch/PKGBUILD`).
 Pakiety .deb i Arch włączają go jako usługę systemd użytkownika (`whatevrd.socket`);
 AppImage i Flatpak uruchamiają go z aplikacji.
 

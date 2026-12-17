@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QPalette>
 #include <QCommandLineParser>
 #include <QIcon>
 #include <QLibraryInfo>
@@ -21,6 +22,7 @@
 #include "client.h"
 #include "desktop.h"
 #include "settings.h"
+#include "storage.h"
 #include "thumbnails.h"
 
 int main(int argc, char *argv[])
@@ -49,10 +51,10 @@ int main(int argc, char *argv[])
     // sandbox lets an app own unasked
     QApplication::setApplicationName(QStringLiteral("whatevr-kde"));
     QApplication::setOrganizationDomain(QStringLiteral("damiankantorski.github.io"));
-    QApplication::setApplicationDisplayName(QStringLiteral("Whatevr KDE"));
+    QApplication::setApplicationDisplayName(QStringLiteral(WHATEVR_KDE_DISPLAY));
     QApplication::setApplicationVersion(QStringLiteral(WHATEVR_KDE_VERSION));
-    QApplication::setDesktopFileName(QStringLiteral("io.github.damiankantorski.whatevr-kde"));
-    QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("io.github.damiankantorski.whatevr-kde")));
+    QApplication::setDesktopFileName(QStringLiteral(WHATEVR_KDE_APPID));
+    QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral(WHATEVR_KDE_APPID)));
     QApplication::setQuitOnLastWindowClosed(false);
 
     // English plural forms first ("1 chat", not "1 chat(s)"), then the
@@ -72,6 +74,16 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
         QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
 
+    // Outside Plasma (Cinnamon, GNOME, ...) the system's icon theme lacks most
+    // of the names the window asks for (its buttons would show cut text):
+    // Breeze, light or dark after the palette. The AppImage carries it, the
+    // .deb asks for it. Any icon the theme at hand lacks comes from Breeze.
+    if (!qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QStringLiteral("KDE"), Qt::CaseInsensitive)) {
+        const bool dark = QGuiApplication::palette().window().color().lightness() < 128;
+        QIcon::setThemeName(dark ? QStringLiteral("breeze-dark") : QStringLiteral("breeze"));
+    }
+    QIcon::setFallbackThemeName(QStringLiteral("breeze"));
+
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addVersionOption();
@@ -85,6 +97,10 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("thumb"), new ThumbnailProvider);
+    // whatevrd's client before any View looks for it
+    new Client(&app);
+    // the disk it takes, kept under the limit in the settings
+    new Storage(&app);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
                      Qt::QueuedConnection);
     engine.loadFromModule("WhatevrKde", "Main");
@@ -145,5 +161,13 @@ int main(int argc, char *argv[])
         });
     }
 
-    return app.exec();
+    const int rc = app.exec();
+    // The client keeps QML callbacks (QJSValue) of requests still under way;
+    // freed after the engine they would touch its freed heap (a crash on
+    // quit). They go first, while the engine is still there; and before them
+    // the window, whose bindings would otherwise trip over them going.
+    const auto roots = engine.rootObjects();
+    qDeleteAll(roots);
+    delete Client::instance();
+    return rc;
 }

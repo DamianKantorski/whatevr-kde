@@ -60,6 +60,20 @@ QQC2.AbstractButton {
         onObjectRemoved: tab.refresh()
     }
 
+    // the colours of the services its chats are on, once each
+    readonly property var tints: {
+        const out = [], seen = {};
+        for (const c of tab.chats) {
+            const sv = Messenger.serviceOf(c);
+            if (!seen[sv]) {
+                seen[sv] = true;
+                out.push(Messenger.colorOf(sv));
+            }
+        }
+        return out;
+    }
+    readonly property color tint: tints.length > 0 ? tints[0] : Kirigami.Theme.highlightColor
+
     readonly property bool anyTyping: {
         for (const c of tab.chats)
             if (root.typing[c])
@@ -93,14 +107,41 @@ QQC2.AbstractButton {
         onCentroidChanged: if (active) tab.dragMoved(centroid.position)
     }
 
+    // clear of the round ends: past the service stripe on the left
+    readonly property real cornerRadius: Math.round(height * 0.4)
+    leftPadding: Math.round(cornerRadius * 0.45) + 3 + Kirigami.Units.smallSpacing
+    rightPadding: Math.round(cornerRadius * 0.6)
+
     background: Rectangle {
-        // rounded like a browser's tabs
-        radius: Math.min(height / 2, Kirigami.Units.cornerRadius * 1.6)
+        // rounded like a browser's tabs (Chrome's, nearly a pill)
+        radius: tab.cornerRadius
+        // tinted with the service's colour
         color: tab.dropMode === "merge" ? Qt.alpha(Kirigami.Theme.highlightColor, 0.35)
-             : tab.isCurrent ? Kirigami.Theme.backgroundColor
-             : tab.hovered ? Qt.alpha(Kirigami.Theme.textColor, 0.08) : "transparent"
-        border.color: tab.dropMode === "merge" || tab.isCurrent ? Kirigami.Theme.highlightColor : "transparent"
+             : tab.isCurrent ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, tab.tint, 0.18)
+             : Qt.alpha(tab.tint, tab.hovered ? 0.2 : 0.1)
+        border.color: tab.dropMode === "merge" ? Kirigami.Theme.highlightColor
+                    : tab.isCurrent ? tab.tint : "transparent"
         border.width: tab.dropMode === "merge" ? 2 : 1
+        // the service stripe on the left, split for a group across services;
+        // kept off the rounded corners
+        Column {
+            anchors.left: parent.left
+            anchors.leftMargin: Math.round(parent.radius * 0.45)
+            anchors.verticalCenter: parent.verticalCenter
+            height: parent.height - parent.radius * 1.2
+            width: 3
+            spacing: 1
+            Repeater {
+                model: tab.tints
+                delegate: Rectangle {
+                    required property color modelData
+                    width: 3
+                    height: parent ? (parent.height - (tab.tints.length - 1)) / tab.tints.length : 0
+                    radius: 1.5
+                    color: modelData
+                }
+            }
+        }
         // the current tab's underline, between the corners
         Rectangle {
             visible: tab.isCurrent
@@ -112,7 +153,7 @@ QQC2.AbstractButton {
             anchors.rightMargin: parent.radius
             height: 2
             radius: 1
-            color: Kirigami.Theme.highlightColor
+            color: tab.tint
         }
         // where a reordered tab would go
         Rectangle {

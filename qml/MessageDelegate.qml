@@ -16,6 +16,15 @@ Item {
     property var older: ({})
     // the message just newer, to know if this one closes a run (the tail)
     property var newer: ({})
+    // a search hit just gone to: the row lights up for a moment
+    property bool flashed: false
+    Rectangle {
+        anchors.fill: parent
+        z: -1
+        color: Kirigami.Theme.highlightColor
+        opacity: del.flashed ? 0.28 : 0
+        Behavior on opacity { NumberAnimation { duration: 400 } }
+    }
     // pictures for the Adium-style avatar beside the bubble: a direct chat's
     // peer (when the sender row has none) and the account's own
     property string peerAvatar: ""
@@ -24,15 +33,52 @@ Item {
 
     signal contextMenuRequested(var message, Item at)
     signal openMedia(var message)
+    // a photo of an album: the viewer steps through that album
+    signal openAlbumMedia(var message, var items)
+
+    // spoilers shown in this message (their numbers); a reused delegate
+    // drops them with the message they belonged to
+    property string revealedIn: ""
+    property var revealedList: []
+    readonly property var revealed: revealedIn === m.id ? revealedList : []
+    function openLink(link) {
+        if (link.startsWith("spoiler:")) {
+            const n = parseInt(link.slice(8));
+            revealedList = (revealedIn === m.id ? revealedList : []).concat([n]);
+            revealedIn = m.id;
+        } else {
+            Qt.openUrlExternally(link);
+        }
+    }
     signal replyRequested(var message)
 
     readonly property var m: item
     readonly property bool mine: m.from_me
+    // a link's card: the one the sender's app made, else one fetched here
+    // (Settings.linkPreviews; LinkPreviews keeps them)
+    readonly property var netPreview: kind === "text_body" && !!m.text_body && !!m.text_body.link_preview
+                                      && !!m.text_body.link_preview.title ? m.text_body.link_preview : null
+    // Only the delegate containing the completed URL is invalidated. A
+    // single preview no longer forces every visible message to reevaluate.
+    property int previewRevision: 0
+    Connections {
+        target: LinkPreviews
+        enabled: del.kind === "text_body"
+        function onPreviewReady(url) {
+            if (url === LinkPreviews.urlForText(del.m.text || ""))
+                del.previewRevision++
+        }
+    }
+    readonly property var fetchedPreview: !netPreview && !m.revoked && kind === "text_body" && Settings.linkPreviews > 0
+                                          ? (previewRevision, LinkPreviews.forText(m.text || "", Settings.linkPreviews, Settings.linkPreviewSites)) : ({})
+    readonly property var preview: netPreview ? netPreview : (fetchedPreview && fetchedPreview.title ? fetchedPreview : null)
     readonly property bool system: m.body_case === "system"
     readonly property string kind: m.body_case
     readonly property bool visual: H.isVisual(kind)
+    // a picture's bubble: a photo, a video, or an album of them
+    readonly property bool pictures: visual || kind === "album"
     readonly property bool sticker: kind === "sticker"
-    readonly property bool jumbo: kind === "text_body" && !m.reply_to && H.isJumbo(m.text)
+    readonly property bool jumbo: kind === "text_body" && !m.reply_to && Desktop.isJumbo(m.text)
     // strings here use qsTranslate with this file's context: qsTr has to work
     // the context out from the file name on every call, once per bubble
     readonly property bool showDay: !older.t_ms || !Desktop.sameDay(older.t_ms, m.t_ms)
@@ -168,7 +214,7 @@ Item {
                 x: del.mine ? parent.width - width - Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing
                 sourceComponent: Avatar {
                     readonly property var who: del.m.sender || ({})
-                    path: del.mine ? (del.selfAvatar || who.avatar_path || "")
+                    path: del.mine ? (Settings.selfAvatar || del.selfAvatar || who.avatar_path || "")
                                    : (who.avatar_path || del.peerAvatar)
                     name: del.mine ? (del.selfName || who.name || "") : (who.name || who.phone || "")
                     implicitWidth: del.avatarSize
@@ -188,7 +234,7 @@ Item {
                     readonly property real pad: Kirigami.Units.smallSpacing * 1.5
                     // text gets the roomier sides of a chat bubble; pictures
                     // keep a thin frame
-                    readonly property real padX: del.visual || bare ? pad : Math.round(Settings.chatPixelSize * 0.8)
+                    readonly property real padX: del.pictures || bare ? pad : Math.round(Settings.chatPixelSize * 0.8)
                     readonly property real padY: pad
                     // what the content asks for. Only through Layout.*: the
                     // column lays this out and would overwrite a plain
@@ -204,8 +250,53 @@ Item {
                     Layout.preferredHeight: fitHeight
                     Layout.minimumHeight: fitHeight
                     Layout.maximumHeight: fitHeight
-                    radius: bare ? 0 : del.visual ? Kirigami.Units.cornerRadius * 2 : Math.min(height / 2, del.tailR)
+                    radius: bare ? 0 : del.pictures ? Kirigami.Units.cornerRadius * 2 : Math.min(height / 2, del.tailR)
                     color: bare ? "transparent" : del.bubbleColor
+                    // 3D bubbles (Settings.bubbleStyle): lit from above, with a
+                    // soft shadow under them. One gradient over the whole bubble
+                    // (and on into its tail), lightest at the top edge: the
+                    // shine is part of it, so it follows the bubble's shape
+                    readonly property bool raised: Settings.bubbleStyle === 1 && !bare
+                    readonly property color topColor: Qt.tint(del.bubbleColor, Qt.rgba(1, 1, 1, 0.3))
+                    readonly property color glossColor: Qt.tint(del.bubbleColor, Qt.rgba(1, 1, 1, 0.14))
+                    readonly property color lowColor: raised ? Qt.tint(del.bubbleColor, Qt.rgba(0, 0, 0, 0.2)) : del.bubbleColor
+                    gradient: raised ? shading : null
+                    property Gradient shading: Gradient {
+                        GradientStop { position: 0; color: bubble.topColor }
+                        GradientStop { position: 0.12; color: bubble.glossColor }
+                        GradientStop { position: 0.5; color: del.bubbleColor }
+                        GradientStop { position: 1; color: bubble.lowColor }
+                    }
+                    // scattered bubbles (Settings.bubbleTilt): each at its own
+                    // angle, the same every time it's drawn
+                    rotation: bare ? 0 : Settings.tiltFor(del.m.id || "", fitWidth, fitHeight)
+                    // smooth rounded corners (a Rectangle with a radius gets
+                    // them by default; this binding had turned them off for
+                    // every bubble that isn't tilted)
+                    antialiasing: true
+                    // the room its corners take, kept free above and below
+                    readonly property real tiltRoom: Settings.tiltRoom(rotation, fitWidth, fitHeight)
+                    // and 3D bubbles a little air between them, for their shadows
+                    readonly property real raisedRoom: raised ? Kirigami.Units.smallSpacing : 0
+                    Layout.topMargin: tiltRoom + raisedRoom
+                    Layout.bottomMargin: tiltRoom + raisedRoom
+
+                    // the shadow: layers under the bubble (a child with z < 0
+                    // is drawn below its parent), wider and fainter outwards
+                    Repeater {
+                        model: bubble.raised ? 3 : 0
+                        delegate: Rectangle {
+                            required property int index
+                            z: -1
+                            x: -index
+                            y: 2 + index
+                            width: bubble.width + index * 2
+                            height: bubble.height + index
+                            radius: bubble.radius + index
+                            color: Qt.rgba(0, 0, 0, 0.16 - index * 0.04)
+                            antialiasing: true
+                        }
+                    }
 
                     // the tail: fills the bottom corner on the sender's side
                     // and sweeps out of it; drawn under the content
@@ -220,9 +311,21 @@ Item {
                         height: r + 1
                         preferredRendererType: Shape.CurveRenderer
                         transform: Scale { origin.x: tail.width / 2; xScale: del.mine ? 1 : -1 }
+                        LinearGradient {
+                            id: tailShading
+                            x1: 0; y1: -(bubble.height - tail.r)
+                            x2: 0; y2: tail.r
+                            GradientStop { position: 0; color: bubble.topColor }
+                            GradientStop { position: 0.12; color: bubble.glossColor }
+                            GradientStop { position: 0.5; color: del.bubbleColor }
+                            GradientStop { position: 1; color: bubble.lowColor }
+                        }
                         ShapePath {
                             strokeWidth: -1
                             fillColor: del.bubbleColor
+                            // a 3D bubble's shading goes on into the tail: the
+                            // same gradient, laid over the whole bubble's height
+                            fillGradient: bubble.raised ? tailShading : null
                             startX: 0; startY: 0
                             PathLine { x: tail.r; y: 0 }
                             PathQuad { controlX: tail.r; controlY: tail.r * 0.75; x: tail.r + tail.e; y: tail.r }
@@ -230,13 +333,27 @@ Item {
                         }
                     }
 
-                    TapHandler {
-                        acceptedButtons: Qt.RightButton
-                        onTapped: del.contextMenuRequested(del.m, bubble)
+                    // on an album's photo: that one's menu (its own reaction,
+                    // download, deleting it alone); elsewhere the message's
+                    function menuAt(point) {
+                        if (del.kind === "album" && albumLoader.item) {
+                            const p = bubble.mapToItem(albumLoader.item, point.x, point.y);
+                            const one = albumLoader.item.itemAt(p.x, p.y);
+                            if (one) {
+                                del.contextMenuRequested(one, bubble);
+                                return;
+                            }
+                        }
+                        del.contextMenuRequested(del.m, bubble);
                     }
                     TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: eventPoint => bubble.menuAt(eventPoint.position)
+                    }
+                    TapHandler {
+                        id: touchMenu
                         acceptedDevices: PointerDevice.TouchScreen
-                        onLongPressed: del.contextMenuRequested(del.m, bubble)
+                        onLongPressed: bubble.menuAt(touchMenu.point.position)
                     }
 
                     ColumnLayout {
@@ -273,6 +390,13 @@ Item {
                             implicitHeight: quoteRow.implicitHeight + Kirigami.Units.smallSpacing * 2
                             radius: Kirigami.Units.cornerRadius
                             color: Qt.alpha(del.ink, 0.07)
+                            // on a 3D bubble: pressed into it, shaded from the top
+                            gradient: bubble.raised ? sunken : null
+                            property Gradient sunken: Gradient {
+                                GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.22) }
+                                GradientStop { position: 0.35; color: Qt.rgba(0, 0, 0, 0.12) }
+                                GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.08) }
+                            }
                             clip: true
                             Rectangle {
                                 width: 3
@@ -333,23 +457,13 @@ Item {
                         }
 
                         Loader {
+                            id: albumLoader
                             active: !del.m.revoked && del.kind === "album"
                             visible: active
-                            sourceComponent: Grid {
-                                columns: 2
-                                spacing: 2
-                                Repeater {
-                                    model: del.m.album ? del.m.album.items : []
-                                    delegate: MediaBox {
-                                        required property var modelData
-                                        message: modelData
-                                        maxWidth: Kirigami.Units.gridUnit * 9
-                                        maxHeight: Kirigami.Units.gridUnit * 9
-                                        implicitWidth: Kirigami.Units.gridUnit * 9
-                                        implicitHeight: Kirigami.Units.gridUnit * 9
-                                        onOpenRequested: msg => del.openMedia(msg)
-                                    }
-                                }
+                            sourceComponent: AlbumGrid {
+                                message: del.m
+                                maxWidth: del.maxBubble - bubble.padX * 2
+                                onOpenRequested: msg => del.openAlbumMedia(msg, del.m.album.items)
                             }
                         }
 
@@ -381,66 +495,105 @@ Item {
                             }
                             visible: plain.length > 0 || del.m.revoked
                             Layout.maximumWidth: del.maxBubble - bubble.padX * 2
-                            Layout.fillWidth: del.visual || del.kind === "document" || del.kind === "voice" || del.kind === "audio"
-                            text: del.m.revoked ? "<i>" + qsTranslate("MessageDelegate", "🚫 This message was deleted") + "</i>" : H.richText(plain, del.linkInk)
-                            textFormat: Text.StyledText
+                            Layout.fillWidth: del.pictures || del.kind === "document" || del.kind === "voice" || del.kind === "audio"
+                            readonly property string body: del.m.revoked ? "<i>" + qsTranslate("MessageDelegate", "🚫 This message was deleted") + "</i>"
+                                : del.kind === "unsupported" ? "<i>" + H.richText(plain, del.linkInk) + "</i>"
+                                : del.m.text_html && plain === del.m.text ? H.styledText(del.m.text_html, del.revealed, del.ink)
+                                : H.richText(plain, del.linkInk)
+                            // StyledText has no monospace within a line: code
+                            // takes the heavier RichText, which colours its
+                            // links by a style sheet rather than linkColor
+                            readonly property bool code: body.indexOf("<tt>") >= 0
+                            text: code ? "<style>a{color:" + del.linkInk + "}</style>" + body : body
+                            textFormat: code ? Text.RichText : Text.StyledText
                             wrapMode: Text.Wrap
                             font: del.jumbo ? Qt.font({family: del.themeFamily, pixelSize: Settings.chatJumboPixelSize})
                                             : del.bodyFont
-                            color: del.m.revoked ? del.dimInk : del.ink
+                            color: del.m.revoked || del.kind === "unsupported" ? del.dimInk : del.ink
                             linkColor: del.linkInk
-                            onLinkActivated: link => Qt.openUrlExternally(link)
+                            onLinkActivated: link => del.openLink(link)
                             HoverHandler {
                                 cursorShape: textLabel.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor
                             }
                         }
 
-                        // link preview card
+                        // link preview card: a wide picture on top when there is one
+                        // (videos, posts), else a small square beside the text
                         Loader {
-                            active: !del.m.revoked && del.kind === "text_body" && !!del.m.text_body && !!del.m.text_body.link_preview
-                                    && !!del.m.text_body.link_preview.title
+                            active: !del.m.revoked && !!del.preview
                             visible: active
                             Layout.fillWidth: true
                             sourceComponent: Rectangle {
                                 id: card
-                                readonly property var lp: del.m.text_body.link_preview
-                                implicitHeight: lpRow.implicitHeight + Kirigami.Units.smallSpacing * 2
-                                implicitWidth: Math.min(Kirigami.Units.gridUnit * 20, del.maxBubble - bubble.padX * 2)
+                                readonly property var lp: del.preview
+                                readonly property real w: Math.min(Kirigami.Units.gridUnit * 20, del.maxBubble - bubble.padX * 2)
+                                readonly property bool big: !!lp.thumbnail_path && lp.thumbnail_width >= 200
+                                                            && lp.thumbnail_width >= lp.thumbnail_height * 0.9
+                                implicitHeight: cardCol.implicitHeight + Kirigami.Units.smallSpacing * 2
+                                implicitWidth: w
                                 radius: Kirigami.Units.cornerRadius
                                 color: Qt.alpha(del.ink, 0.06)
-                                RowLayout {
-                                    id: lpRow
+                                ColumnLayout {
+                                    id: cardCol
                                     anchors.fill: parent
                                     anchors.margins: Kirigami.Units.smallSpacing
+                                    spacing: Kirigami.Units.smallSpacing
                                     Image {
-                                        visible: !!card.lp.thumbnail_path
+                                        visible: card.big
                                         source: visible ? Desktop.thumbUrl(card.lp.thumbnail_path) : ""
-                                        Layout.preferredWidth: Kirigami.Units.gridUnit * 3
-                                        Layout.preferredHeight: Kirigami.Units.gridUnit * 3
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: visible
+                                            ? Math.min((card.w - Kirigami.Units.smallSpacing * 2) * card.lp.thumbnail_height / card.lp.thumbnail_width,
+                                                       Kirigami.Units.gridUnit * 14)
+                                            : 0
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
-                                        sourceSize: Qt.size(Math.ceil(Kirigami.Units.gridUnit * 3 * Screen.devicePixelRatio),
-                                                            Math.ceil(Kirigami.Units.gridUnit * 3 * Screen.devicePixelRatio))
                                     }
-                                    ColumnLayout {
+                                    RowLayout {
                                         Layout.fillWidth: true
-                                        spacing: 0
-                                        Text {
-                                            color: del.ink
-                                            text: card.lp.title
-                                            font.weight: Font.DemiBold
-                                            font.pixelSize: Settings.chatPixelSize
-                                            elide: Text.ElideRight
-                                            Layout.fillWidth: true
+                                        Image {
+                                            visible: !!card.lp.thumbnail_path && !card.big
+                                            source: visible ? Desktop.thumbUrl(card.lp.thumbnail_path) : ""
+                                            Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                                            Layout.preferredHeight: Kirigami.Units.gridUnit * 3
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            sourceSize: Qt.size(Math.ceil(Kirigami.Units.gridUnit * 3 * Screen.devicePixelRatio),
+                                                                Math.ceil(Kirigami.Units.gridUnit * 3 * Screen.devicePixelRatio))
                                         }
-                                        Text {
-                                            text: card.lp.description || card.lp.host
-                                            elide: Text.ElideRight
-                                            maximumLineCount: 2
-                                            wrapMode: Text.Wrap
-                                            font: del.smallFont
-                                            color: del.dimInk
+                                        ColumnLayout {
                                             Layout.fillWidth: true
+                                            spacing: 0
+                                            Text {
+                                                color: del.ink
+                                                text: card.lp.title
+                                                font.weight: Font.DemiBold
+                                                font.pixelSize: Settings.chatPixelSize
+                                                elide: Text.ElideRight
+                                                maximumLineCount: 2
+                                                wrapMode: Text.Wrap
+                                                textFormat: Text.PlainText
+                                                Layout.fillWidth: true
+                                            }
+                                            Text {
+                                                text: card.lp.description || card.lp.host
+                                                elide: Text.ElideRight
+                                                maximumLineCount: 2
+                                                wrapMode: Text.Wrap
+                                                textFormat: Text.PlainText
+                                                font: del.smallFont
+                                                color: del.dimInk
+                                                Layout.fillWidth: true
+                                            }
+                                            Text {
+                                                visible: !!card.lp.description && !!card.lp.host
+                                                text: card.lp.host || ""
+                                                elide: Text.ElideRight
+                                                textFormat: Text.PlainText
+                                                font: del.smallFont
+                                                color: del.dimInk
+                                                Layout.fillWidth: true
+                                            }
                                         }
                                     }
                                 }
@@ -449,37 +602,52 @@ Item {
                             }
                         }
 
-                        // time, edited, ticks
-                        RowLayout {
+                        // time, edited, ticks; under a sticker or a big emoji,
+                        // with no bubble, on a dark pill so any wallpaper reads
+                        QQC2.Control {
+                            id: meta
+                            readonly property bool pill: bubble.bare
+                            readonly property color dim: pill ? Qt.rgba(1, 1, 1, 0.92) : del.dimInk
                             Layout.alignment: Qt.AlignRight
-                            spacing: Kirigami.Units.smallSpacing
-                            Text {
-                                visible: del.m.starred
-                                text: "★"
-                                font: del.smallFont
-                                color: del.themeNeutral
+                            leftPadding: pill ? Kirigami.Units.smallSpacing * 1.5 : 0
+                            rightPadding: leftPadding
+                            topPadding: pill ? 1 : 0
+                            bottomPadding: topPadding
+                            background: Rectangle {
+                                visible: meta.pill
+                                radius: height / 2
+                                color: Qt.rgba(0, 0, 0, 0.5)
                             }
-                            Text {
-                                visible: del.m.edited && !del.m.revoked
-                                text: "<i>" + qsTranslate("MessageDelegate", "edited") + "</i>"
-                                textFormat: Text.StyledText
-                                font: del.smallFont
-                                color: del.dimInk
-                            }
-                            Text {
-                                text: Desktop.formatTime(del.m.t_ms)
-                                font: del.smallFont
-                                color: del.dimInk
-                            }
-                            Text {
-                                visible: del.mine
-                                text: H.statusText(del.m.status)
-                                font: del.smallFont
-                                color: del.m.status === "MESSAGE_STATUS_FAILED" ? del.themeNegative
-                                     : H.isRead(del.m.status) ? del.linkInk : del.dimInk
-                                QQC2.ToolTip.visible: failHover.hovered && !!del.m.error
-                                QQC2.ToolTip.text: del.m.error || ""
-                                HoverHandler { id: failHover }
+                            contentItem: RowLayout {
+                                spacing: Kirigami.Units.smallSpacing
+                                Text {
+                                    visible: del.m.starred
+                                    text: "★"
+                                    font: del.smallFont
+                                    color: del.themeNeutral
+                                }
+                                Text {
+                                    visible: del.m.edited && !del.m.revoked
+                                    text: "<i>" + qsTranslate("MessageDelegate", "edited") + "</i>"
+                                    textFormat: Text.StyledText
+                                    font: del.smallFont
+                                    color: meta.dim
+                                }
+                                Text {
+                                    text: Desktop.formatTime(del.m.t_ms)
+                                    font: del.smallFont
+                                    color: meta.dim
+                                }
+                                Text {
+                                    visible: del.mine
+                                    text: H.statusText(del.m.status)
+                                    font: del.smallFont
+                                    color: del.m.status === "MESSAGE_STATUS_FAILED" ? del.themeNegative
+                                         : H.isRead(del.m.status) ? (meta.pill ? "#8fd3ff" : del.linkInk) : meta.dim
+                                    QQC2.ToolTip.visible: failHover.hovered && !!del.m.error
+                                    QQC2.ToolTip.text: del.m.error || ""
+                                    HoverHandler { id: failHover }
+                                }
                             }
                         }
                     }
@@ -562,7 +730,7 @@ Item {
             if (doc.media.path)
                 Desktop.openFile(doc.media.path);
             else if (!doc.media.downloading)
-                Client.call("media_download", {message_id: doc.message.id});
+                Messenger.call("media_download", {message_id: doc.message.id});
         }
     }
 
@@ -606,7 +774,7 @@ Item {
                 const p = c.createObject(audio, {source: Desktop.fileUrl(media.path)});
                 p.started.connect(() => {
                     if (audio.isVoice && !audio.message.from_me && !audio.message.voice.played)
-                        Client.call("message_mark_played", {message_id: audio.message.id});
+                        Messenger.call("message_mark_played", {message_id: audio.message.id});
                 });
                 // done: give the decoder and the audio stream back
                 p.finished.connect(() => Qt.callLater(() => {
@@ -637,7 +805,7 @@ Item {
                     audio.play();
                 } else {
                     audio.wantPlay = true;
-                    Client.call("media_download", {message_id: audio.message.id});
+                    Messenger.call("media_download", {message_id: audio.message.id});
                 }
             }
         }

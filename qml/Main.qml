@@ -1,18 +1,17 @@
 import QtQuick
+import QtQml.Models
 import WhatevrKde
 import "Helpers.js" as H
 
-// What runs whether a window is open or not: the connection's state, the
-// unread count, notifications and replies from them, the session the daemon
-// is told about. The window itself (AppWindow.qml) comes and goes:
+// What runs whether a window is open or not: the connections' state, the
+// unread counts, notifications and replies from them, the session the
+// daemon is told about. The window itself (AppWindow.qml) comes and goes:
 // Desktop.windowLoaded says when it should exist (made on demand, let go
 // after a while in the tray, so its memory goes back to the system).
 QtObject {
     id: app
 
-    // the window while there is one. Made with createObject: an
-    // Instantiator-made ApplicationWindow leaves Kirigami's PageRow without
-    // JS globals (an empty window)
+    // the window while there is one
     property var window: null
     function syncWindow() {
         if (Desktop.windowLoaded && !window) {
@@ -25,7 +24,6 @@ QtObject {
     }
     Component.onCompleted: syncWindow()
     property Component windowComponent: Component { AppWindow {} }
-
     readonly property bool focused: window !== null && window.active && window.visible
     readonly property bool shown: window !== null && window.visible
     // kept across windows
@@ -38,8 +36,17 @@ QtObject {
                                      && connection.state !== "CONNECTION_STATE_STARTING"
     // chat id -> TypingRow, for the list and the chat header
     property var typing: ({})
-    // the chat list, for the window's pane
-    readonly property View chatsView: waChats
+
+    property int waUnread: 0
+    function updateUnread() {
+        waUnread = waChats.enabled ? waChats.unreadTotal() : 0;
+        Desktop.unread = waUnread;
+    }
+
+    // the chat list, for the forward dialog
+    function chatsFor(service) {
+        return waChats;
+    }
 
     function openChat(chatId) {
         if (!chatId)
@@ -54,6 +61,8 @@ QtObject {
             console.warn(text);
     }
 
+    // the app in front or not, and the chat on show: WhatsApp shows us online
+    // meanwhile, and then tells us who else is and who's typing
     function sendSession() {
         if (!Client.connected)
             return;
@@ -71,7 +80,7 @@ QtObject {
     // less, so the newest one is looked up through a one-row messages view.
     function markChatRead(chatId, upTo) {
         if (upTo && upTo.indexOf("/") > 0) {
-            Client.call("chat_mark_read", {chat_id: chatId, up_to_message_id: upTo});
+            Messenger.call("chat_mark_read", {chat_id: chatId, up_to_message_id: upTo});
             return;
         }
         newestLookup.createObject(app, {chatId: chatId});
@@ -94,6 +103,9 @@ QtObject {
                     console.warn(method, error.message);
                     return;
                 }
+                // these say it themselves, in words of their own
+                if (method === "send_cancel")
+                    return;
                 app.showError(qsTr("Error (%1): %2").arg(method).arg(error.message));
             }
         },
@@ -106,7 +118,7 @@ QtObject {
                 // stored it. Neither id at hand works: the notification's is the
                 // bare WhatsApp id (whatevrd 0.9.1), and the reply's own is not
                 // stored until WhatsApp's server acks it ("no message ...").
-                Client.call("send_text", {chat_id: chatId, text: text, key: Client.newKey()},
+                Messenger.call("send_text", {chat_id: chatId, text: text, key: Messenger.newKey()},
                             () => app.markChatRead(chatId, messageId));
             }
             function onQuitRequested() { Qt.quit() }
@@ -117,7 +129,7 @@ QtObject {
             view: "connection"
             // logged out (or another account about to log in): drop every tab
             // and draft of the old one
-            onObjectChanged: if (object.state === "CONNECTION_STATE_NEED_LOGIN") Workspace.reset()
+            onObjectChanged: if (object.state === "CONNECTION_STATE_NEED_LOGIN") Workspace.resetService("whatsapp")
         },
         View {
             id: waChats
@@ -125,55 +137,71 @@ QtObject {
             params: ({filter: "CHAT_FILTER_ALL"})
             limit: 500
             enabled: app.loggedIn
-            onUpdated: Desktop.unread = unreadTotal()
+            onUpdated: app.updateUnread()
+            onEnabledChanged: app.updateUnread()
             onReplaced: (oldId, newId) => {
                 Workspace.replaceChat(oldId, newId);
             }
         },
-        View {
-            view: "typing"
+        TypingFeed {
             enabled: app.loggedIn
-            onUpdated: {
-                const t = {};
-                for (let i = 0; i < count; ++i) {
-                    const r = get(i);
-                    t[r.chat_id] = r;
-                }
-                app.typing = t;
-            }
+            onUpdated: app.typing = rows()
         },
-
-        // the daemon decides what deserves a popup; we draw it with KNotification
-        View {
-            id: notificationsView
-            property var shown: ({})
-            view: "notifications"
+        NotificationFeed {
             enabled: app.loggedIn
-            function show(id, item) {
-                if (!ready || shown[id] === item.message_id)
-                    return;
-                if (app.focused && Workspace.isShown(item.chat_id))
-                    return;
-                shown[id] = item.message_id;
-                Desktop.notify(item);
-            }
-            onRowInserted: (id, item) => show(id, item)
-            onRowUpdated: (id, item) => show(id, item)
-            onRowRemoved: id => {
-                delete shown[id];
-                Desktop.closeNotification(id);
-            }
-            onReadyChanged: {
-                // what was pending before we came up is not news; remember it quietly
-                if (!ready)
-                    return;
-                for (let i = 0; i < count; ++i) {
-                    const r = get(i);
-                    shown[r.id] = r.message_id;
-                }
-            }
+        },
+        // the disk limit from the settings, kept by Storage
+        Binding {
+            target: Storage
+            property: "limitMb"
+            value: Settings.cacheLimitMb
         }
     ]
+    // the chat list, for the window's pane
+    readonly property View chatsView: waChats
+
+    component TypingFeed: View {
+        view: "typing"
+        function rows() {
+            const t = {};
+            for (let i = 0; i < count; ++i) {
+                const r = get(i);
+                t[r.chat_id] = r;
+            }
+            return t;
+        }
+    }
+
+    // the daemon decides what deserves a popup; we
+    // draw it with KNotification
+    component NotificationFeed: View {
+        id: feed
+        property var shown: ({})
+        view: "notifications"
+        function show(id, item) {
+            if (!ready || shown[id] === item.message_id)
+                return;
+            if (app.focused && Workspace.isShown(item.chat_id))
+                return;
+            shown[id] = item.message_id;
+            Desktop.notify(item);
+        }
+        onRowInserted: (id, item) => show(id, item)
+        onRowUpdated: (id, item) => show(id, item)
+        onRowRemoved: id => {
+            delete shown[id];
+            Desktop.closeNotification(id);
+        }
+        onReadyChanged: {
+            // what was pending before we came up is not news; remember it quietly
+            if (!ready)
+                return;
+            for (let i = 0; i < count; ++i) {
+                const r = get(i);
+                shown[r.id] = r.message_id;
+            }
+        }
+    }
 
     property Component newestLookup: Component {
         View {
@@ -187,7 +215,7 @@ QtObject {
             onCountChanged: {
                 const newest = H.newestStored(lookup);
                 if (newest) {
-                    Client.call("chat_mark_read", {chat_id: chatId, up_to_message_id: newest.id});
+                    Messenger.call("chat_mark_read", {chat_id: chatId, up_to_message_id: newest.id});
                     lookup.destroy();
                 }
             }

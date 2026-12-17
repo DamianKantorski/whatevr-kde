@@ -26,30 +26,19 @@ function richText(s, linkColor) {
     return t.replace(/\n/g, "<br>");
 }
 
+// formatted text (made in C++), with its
+// spoilers hidden behind a clickable bar unless revealed (their numbers)
+function styledText(html, revealed, dimColor) {
+    return html.replace(/\u0005(\d+)\u0006([\s\S]*?)\u0007/g, function (m, n, inner) {
+        if (revealed.indexOf(parseInt(n)) >= 0)
+            return inner;
+        var len = inner.replace(/<[^>]*>/g, "").length;
+        return '<a href="spoiler:' + n + '"><font color="' + dimColor + '">'
+                + "\u2592".repeat(Math.max(3, Math.min(len, 24))) + "</font></a>";
+    });
+}
+
 // only emoji, at most three: drawn big without a bubble background
-function isJumbo(s) {
-    try {
-        return isJumboImpl(s);
-    } catch (e) {
-        return false; // an engine without unicode property escapes
-    }
-}
-
-function isJumboImpl(s) {
-    if (!s || s.length > 24)
-        return false;
-    var stripped = s.replace(/[\s‍️⃣]/g, "");
-    if (!stripped.length)
-        return false;
-    var re = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator})+$/u;
-    if (!re.test(stripped))
-        return false;
-    var count = Array.from(stripped).filter(function (c) {
-        return /\p{Extended_Pictographic}/u.test(c);
-    }).length;
-    return count > 0 && count <= 3;
-}
-
 function statusText(status) {
     switch (status) {
     case "MESSAGE_STATUS_PENDING": return "🕓";
@@ -87,6 +76,14 @@ function isVisual(kind) {
 
 function isVideo(kind) {
     return kind === "video" || kind === "gif" || kind === "video_note";
+}
+
+// a GIF that is a real GIF file, not WhatsApp's MP4: drawn as a picture that moves, not played as a video
+function isGifFile(message) {
+    if (!message || message.body_case !== "gif")
+        return false;
+    const m = mediaOf(message) || {};
+    return m.mime === "image/gif";
 }
 
 function canEdit(item, now) {
@@ -132,3 +129,16 @@ function newestStored(view) {
 }
 
 var quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+// the messages a row stands for: an album folded from several messages
+// (MessageGroups) is all of them, what deleting it deletes
+function idsOf(message) {
+    return message && message.album_ids && message.album_ids.length ? message.album_ids : [message.id];
+}
+
+// the files a row shows: an album's items each, else the row's own
+function mediaIdsOf(message) {
+    if (message && message.body_case === "album" && message.album)
+        return message.album.items.map(m => m.id);
+    return [message.id];
+}

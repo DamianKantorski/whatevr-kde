@@ -1,5 +1,7 @@
 #include "workspace.h"
 
+#include "service.h"
+
 #include <QSettings>
 #include <QVariantList>
 
@@ -458,6 +460,24 @@ void Workspace::reset()
         setCurrent(-1, true);
     }
     m_drafts.clear();
+    scheduleSave();
+}
+
+void Workspace::resetService(const QString &service)
+{
+    QStringList chats;
+    for (int i = 0; i < count(); ++i)
+        for (const QString &id : chatsOf(i))
+            if (Service::nameForId(id) == service)
+                chats << id;
+    for (const QString &id : std::as_const(chats))
+        closeChat(id);
+    for (auto it = m_drafts.begin(); it != m_drafts.end();) {
+        if (Service::nameForId(it.key()) == service)
+            it = m_drafts.erase(it);
+        else
+            ++it;
+    }
     scheduleSave();
 }
 

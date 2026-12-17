@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Buduje demona whatevrd (z wydania whatevr) i aplikację, instaluje oba do
-# build-dist/stage (/usr). Z tego drzewa powstają pakiet .deb i AppImage.
-# Wersja demona i suma archiwum: _whatevrver i sha256sums w packaging/arch/PKGBUILD.
+# Buduje demona whatevrd (z forka github.com/DamianKantorski/whatevr) i aplikację,
+# instaluje oba do build-dist/stage (/usr). Z tego drzewa powstają pakiet .deb i AppImage.
+# Wersja demona, commit forka i suma archiwum: _whatevrver, _whatevrcommit i
+# sha256sums w packaging/arch/PKGBUILD.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -10,8 +11,9 @@ fail() { printf '\n\033[1;31mBŁĄD [stage]: %s\033[0m\n' "$*" >&2; exit 1; }
 
 VERSION="$(sed -nE 's/^project\(whatevr-kde VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)"
 WVER="$(sed -nE 's/^_whatevrver=(.*)/\1/p' packaging/arch/PKGBUILD)"
+WCOMMIT="$(sed -nE 's/^_whatevrcommit=([0-9a-f]{40})$/\1/p' packaging/arch/PKGBUILD)"
 WSHA="$(sed -nE "s/^sha256sums=\('([0-9a-f]{64})'.*/\1/p" packaging/arch/PKGBUILD)"
-[[ -n "$VERSION" && -n "$WVER" && -n "$WSHA" ]] || fail "nie odczytano wersji (CMakeLists.txt, PKGBUILD)"
+[[ -n "$VERSION" && -n "$WVER" && -n "$WCOMMIT" && -n "$WSHA" ]] || fail "nie odczytano wersji (CMakeLists.txt, PKGBUILD)"
 WORK="$ROOT/build-dist"
 STAGE="$WORK/stage"
 CACHE="$WORK/cache"
@@ -19,10 +21,12 @@ mkdir -p "$CACHE"
 
 log "whatevr $WVER: źródła"
 tarball="$CACHE/whatevr-$WVER.tar.gz"
-[[ -f "$tarball" ]] || curl -fsSL -o "$tarball" "https://github.com/codelif/whatevr/releases/download/v$WVER/whatevr-$WVER.tar.gz"
-echo "$WSHA  $tarball" | sha256sum -c --quiet - || { rm -f "$tarball"; fail "zła suma kontrolna $tarball"; }
-rm -rf "$WORK/whatevr-$WVER"
+[[ -f "$tarball" ]] || curl -fsSL -o "$tarball" "https://github.com/DamianKantorski/whatevr/archive/$WCOMMIT.tar.gz"
+# (a cached upstream 0.9.1 tarball of the same name fails the check: fetched again)
+echo "$WSHA  $tarball" | sha256sum -c --quiet - || { rm -f "$tarball"; fail "zła suma kontrolna $tarball (uruchom ponownie)"; }
+rm -rf "$WORK"/whatevr-[0-9]* "$WORK/whatevr-$WCOMMIT"   # także starsze wersje
 tar -xzf "$tarball" -C "$WORK"
+mv "$WORK/whatevr-$WCOMMIT" "$WORK/whatevr-$WVER"
 
 log "whatevrd $WVER: kompilacja"
 export GOMODCACHE="$CACHE/gomod" GOCACHE="$CACHE/gobuild" GOTOOLCHAIN=local CGO_ENABLED=1 GOFLAGS=-modcacherw

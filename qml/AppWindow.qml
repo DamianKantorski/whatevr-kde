@@ -6,8 +6,8 @@ import WhatevrKde
 
 // The window: made when it is wanted and destroyed after a while in the
 // tray (Desktop.windowLoaded), so the tabs, lists and pictures it holds give
-// their memory back. What keeps running without it (the connection, unread
-// count, notifications) lives in Main.qml, the `app` here.
+// their memory back. What keeps running without it (connections, unread
+// counts, notifications) lives in Main.qml, the `app` here.
 Kirigami.ApplicationWindow {
     id: root
     required property var app
@@ -21,14 +21,16 @@ Kirigami.ApplicationWindow {
     readonly property bool loggedIn: app.loggedIn
     // chat id -> TypingRow, for the list and the chat header
     readonly property var typing: app.typing
+    // WhatsApp needs a login (or whatevrd isn't there at all)
+    readonly property bool needsLogin: !root.loggedIn
 
     title: "Whatevr KDE"
+    minimumWidth: Kirigami.Units.gridUnit * 20
+    minimumHeight: Kirigami.Units.gridUnit * 20
     // the size it had before it was last let go (Wayland keeps no
     // position; X11 gets it back too)
     width: app.windowGeometry.width > 0 ? app.windowGeometry.width : Kirigami.Units.gridUnit * 64
     height: app.windowGeometry.height > 0 ? app.windowGeometry.height : Kirigami.Units.gridUnit * 44
-    minimumWidth: Kirigami.Units.gridUnit * 20
-    minimumHeight: Kirigami.Units.gridUnit * 20
     visible: true
 
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
@@ -49,22 +51,44 @@ Kirigami.ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            ChatListPane {
-                chats: app.chatsView
-                collapsed: root.sidebarFolded
-                Layout.fillHeight: true
-                Layout.preferredWidth: collapsed ? Kirigami.Units.iconSizes.large + Kirigami.Units.largeSpacing * 3
-                                                 : Kirigami.Units.gridUnit * 21
-                Behavior on Layout.preferredWidth {
-                    NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.InOutQuad }
-                }
-            }
-            Kirigami.Separator {
-                Layout.fillHeight: true
-            }
-            WorkspaceView {
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 0
+
+                    ChatListPane {
+                        service: "whatsapp"
+                        title: "WhatsApp"
+                        chats: app.chatsView
+                        collapsed: root.sidebarFolded
+                        Layout.fillHeight: true
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: root.sidebarFolded
+                                               ? Kirigami.Units.iconSizes.large + Kirigami.Units.largeSpacing * 3
+                                               : Kirigami.Units.gridUnit * 21
+                        Behavior on Layout.preferredWidth {
+                            NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.InOutQuad }
+                        }
+                    }
+                    Kirigami.Separator {
+                        Layout.fillHeight: true
+                    }
+                    WorkspaceView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                    }
+                }
+
+                // whatever stands between the user and the chats
+                Loader {
+                    anchors.fill: parent
+                    z: 1000
+                    active: root.needsLogin
+                    sourceComponent: whatsappLogin
+                }
             }
         }
         }
@@ -92,7 +116,7 @@ Kirigami.ApplicationWindow {
     Loader {
         id: settingsLoader
         active: false
-        sourceComponent: SettingsDialog {}
+        sourceComponent: SettingsWindow {}
     }
     Instantiator {
         model: 9
@@ -144,12 +168,11 @@ Kirigami.ApplicationWindow {
         app.windowMaximized = visibility === Window.Maximized;
     }
 
-    // whatever stands between the user and the chats
-    Loader {
-        anchors.fill: parent
-        z: 1000
-        active: !root.loggedIn
-        sourceComponent: Rectangle {
+
+
+    Component {
+        id: whatsappLogin
+        Rectangle {
             color: Kirigami.Theme.backgroundColor
             Kirigami.Theme.colorSet: Kirigami.Theme.Window
             Kirigami.Theme.inherit: false

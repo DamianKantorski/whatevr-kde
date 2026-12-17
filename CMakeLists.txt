@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
-project(whatevr-kde VERSION 0.6.8 LANGUAGES CXX)
+project(whatevr-kde VERSION 0.7.0 LANGUAGES CXX)
+
+set(WK_APPID io.github.damiankantorski.whatevr-kde)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,7 +11,7 @@ list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 include(KDEInstallDirs)
 include(KDECMakeSettings)
 
-find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 Network DBus LinguistTools)
+find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Widgets Qml Quick QuickControls2 Network DBus Multimedia LinguistTools)
 find_package(KF6 6.0 REQUIRED COMPONENTS Kirigami Notifications StatusNotifierItem WindowSystem DBusAddons)
 find_package(Protobuf CONFIG REQUIRED)
 
@@ -29,7 +31,8 @@ set_target_properties(whatevr_proto PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # --- the app
 qt_add_executable(whatevr-kde src/main.cpp)
-target_compile_definitions(whatevr-kde PRIVATE WHATEVR_KDE_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(whatevr-kde PRIVATE WHATEVR_KDE_VERSION="${PROJECT_VERSION}"
+    WHATEVR_KDE_EXE="whatevr-kde" WHATEVR_KDE_APPID="${WK_APPID}" WHATEVR_KDE_DISPLAY="Whatevr KDE")
 target_include_directories(whatevr-kde PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 qt_add_qml_module(whatevr-kde
@@ -37,12 +40,18 @@ qt_add_qml_module(whatevr-kde
     VERSION 1.0
     SOURCES
         src/client.h src/client.cpp
+        src/service.h src/service.cpp
         src/view.h src/view.cpp
+        src/messagegroups.h src/messagegroups.cpp
         src/workspace.h src/workspace.cpp
         src/settings.h src/settings.cpp
         src/emojimodel.h src/emojimodel.cpp
         src/outbox.h src/outbox.cpp
+        src/linkpreviews.h src/linkpreviews.cpp
         src/desktop.h src/desktop.cpp
+        src/autostart.h src/autostart.cpp
+        src/voicerecorder.h src/voicerecorder.cpp
+        src/storage.h src/storage.cpp
         src/thumbnails.h src/thumbnails.cpp
         src/pbconvert.h src/pbconvert.cpp
     QML_FILES
@@ -52,13 +61,17 @@ qt_add_qml_module(whatevr-kde
         qml/ChatListPane.qml
         qml/ChatPane.qml
         qml/WorkspaceView.qml
-        qml/SettingsDialog.qml
+        qml/SettingsWindow.qml
         qml/EmojiPicker.qml
+        qml/ForwardDialog.qml
         qml/EmojiHints.qml
         qml/TabItem.qml
         qml/MessageDelegate.qml
         qml/MediaBox.qml
+        qml/AlbumGrid.qml
         qml/ThinScrollBar.qml
+        qml/SearchingIndicator.qml
+        qml/QuietSearchField.qml
         qml/ReactionBar.qml
         qml/Composer.qml
         qml/MediaViewer.qml
@@ -74,7 +87,14 @@ qt_add_resources(whatevr-kde "backgrounds"
     PREFIX "/backgrounds"
     BASE assets/backgrounds
     FILES assets/backgrounds/blekitny.jpg assets/backgrounds/mietowy.jpg
-          assets/backgrounds/grafitowy.jpg
+          assets/backgrounds/grafitowy.jpg assets/backgrounds/gory.jpg
+)
+# the tray icons, as pixmaps for trays that can't find ours by name (an
+# AppImage on Cinnamon, ...)
+qt_add_resources(whatevr-kde "appicons"
+    PREFIX "/appicons"
+    BASE packaging
+    FILES packaging/${WK_APPID}.svg packaging/${WK_APPID}-unread.svg
 )
 qt_add_resources(whatevr-kde "emoji"
     PREFIX "/emoji"
@@ -85,7 +105,7 @@ qt_add_resources(whatevr-kde "emoji"
 target_link_libraries(whatevr-kde PRIVATE
     whatevr_proto
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2
-    Qt6::Network Qt6::DBus
+    Qt6::Network Qt6::DBus Qt6::Multimedia
     KF6::Notifications KF6::StatusNotifierItem KF6::WindowSystem KF6::DBusAddons
 )
 

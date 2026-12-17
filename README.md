@@ -12,7 +12,9 @@
 
 A native WhatsApp client for KDE Plasma: Qt 6 + Kirigami (C++/QML), no
 browser engine. All communication with WhatsApp is done by the
-[whatevrd](https://github.com/codelif/whatevr) daemon (Go, whatsmeow); this is
+[whatevrd](https://github.com/codelif/whatevr) daemon (Go, whatsmeow), built
+from [our fork](https://github.com/DamianKantorski/whatevr) (0.9.1 plus send
+cancelling and voice messages); this is
 only a frontend that talks to it over its protocol (protobuf on a Unix socket,
 see `PROTOCOL.md` in the whatevr repository).
 
@@ -22,7 +24,7 @@ see `PROTOCOL.md` in the whatevr repository).
 - browser-like tabs: every open chat gets a tab; drag to reorder, and a tab dropped onto the middle of another one joins it in a group
 - groups: several chats side by side in one tab (up to 6), each with its own history and message field; the grid picks the number of columns for the window width; the active chat of a group is framed
 - the chat list collapses to a column of avatars (with unread counters and a "typing…" dot); in a narrow window it collapses by itself
-- settings (gear button or Ctrl+,): chat background (four patterns or your own picture, tiled or filling, with adjustable intensity), chat text size, scale of the whole interface, colours of my and others' bubbles (the colour of text, times and links adapts to stay readable), sender pictures beside bubbles as in Adium (others' only, or mine too)
+- settings in a window of their own (gear button or Ctrl+,): chat background (four patterns or your own picture, tiled or filling, with adjustable intensity), chat text size, scale of the whole interface, colours of my and others' bubbles (the colour of text, times and links adapts to stay readable), sender pictures beside bubbles as in Adium (others' only, or mine too, with your own photo), flat, 3D or scattered bubbles; autostart in the tray; a storage page with a cache limit and "Clear cache"
 - interface scaling on the fly: Ctrl + mouse wheel, Ctrl + plus / minus, Ctrl + 0
 - KDE spell checking (Sonnet): underlines, suggestions and the language in the right-click menu; dictionaries come from hunspell packages (e.g. `hunspell-en_us`, `hunspell-pl`)
 - emoji: a picker with categories and search in English and Polish, recently used, any emoji as a reaction ("+" in the message menu)
@@ -30,12 +32,13 @@ see `PROTOCOL.md` in the whatevr repository).
 - message drafts survive closing the app (cleared on logout); the app starts with no tabs open
 - new chat by phone number ("+" button or Ctrl+N; with the system region set to Poland, nine digits without a country code mean +48)
 - chat list: unread, pinned, muted, "typing…", people/groups filter, archive, search
-- conversation: text with WhatsApp formatting (`*bold*`, `_italic_`, `~strikethrough~`, `` `code` ``), links, link previews, replies (quotes), forwarded, system messages, day separators
-- photos (thumbnail → download → full view), videos (QtMultimedia player, streaming playback while downloading, seeking, full screen), GIFs, stickers, albums
+- conversation: text with WhatsApp formatting (`*bold*`, `_italic_`, `~strikethrough~`, `` `code` ``), links, link previews (also fetched by the app for links sent without one, can be turned off), search in the chat (Ctrl+F), replies (quotes), forwarded, system messages, day separators
+- photos (thumbnail → download → full view), videos (QtMultimedia player, streaming playback while downloading, seeking, full screen), GIFs, stickers; photos and videos sent together as one album bubble, with a menu and reactions for each photo; the viewer steps through the album or the chat's media with ← →
 - files: sending (paper clip, drag and drop, Ctrl+V of an image from the clipboard), a "send as a file" option, downloading, "Save as…", "Show in folder"
 - photo and video quality when sending, as in the mobile app: **Standard** (photos up to 4 MP, videos 720p), **HD** (12 MP, 1080p) or **Original** (files as they are, videos only moved to MP4); the default in the settings, changeable for each send. Photos become JPEG; videos H.264 + AAC in MP4 through ffmpeg, with the first hardware encoder that works (NVIDIA NVENC, Intel Quick Sync, VA-API for Intel and AMD) and x264 otherwise; if one refuses a file, the next one takes it; files already within the limit go untouched. A progress bar with a cancel button shows while a video converts
-- voice notes and audio: playback with a waveform, "played" marker
-- reactions: quick reactions from the menu, chips under the bubble (clicking your own takes it back)
+- voice notes and audio: playback with a waveform, "played" marker; recording and sending voice messages (the microphone button in an empty field; needs whatevrd 0.9.1.2, as packaged)
+- forwarding to one or more chats
+- reactions: quick reactions from the menu, chips under the bubble (clicking your own takes it back); Right Shift + ↑ opens the emoji picker on the recent ones
 - message editing (menu, or the up arrow in an empty field), deleting for me and for everyone, stars
 - "typing…" both ways, read receipts (✓ / ✓✓ / blue ✓✓)
 - KNotification notifications with a reply straight from the notification; the daemon decides what deserves a notification (mutes, the open chat), and its own notifications are turned off meanwhile
@@ -65,7 +68,7 @@ Local build and install: `packaging/flatpak/build-local.sh`.
 ## Arch Linux package (recommended on Arch)
 
 One package holds everything: the `whatevrd` daemon (and `whattui`), built from
-the [whatevr](https://github.com/codelif/whatevr) release sources, and this
+[our whatevr fork](https://github.com/DamianKantorski/whatevr), and this
 frontend. It replaces `whatevr-bin`/`whatevr` from the AUR (pacman offers to
 remove them).
 
@@ -75,8 +78,13 @@ makepkg -siC
 systemctl --user enable --now whatevrd.socket   # the first time only
 ```
 
-The daemon version is set by `_whatevrver` in the `PKGBUILD` (together with its
-`sha256sums`). The build needs network access (Go modules).
+The daemon is set by `_whatevrver` and `_whatevrcommit` in the `PKGBUILD`
+(together with its `sha256sums`). The build needs network access (Go modules).
+
+`./build-local.sh arch` on Arch/CachyOS builds the package natively, without
+Docker (`packaging/arch/build-native.sh`), always for x86-64-v3 (Intel from
+Haswell, every AMD Zen) whatever `-march` `/etc/makepkg.conf` sets;
+`./build-local.sh arch-v3` makes an `x86_64_v3` package.
 
 ## Release packages
 
@@ -93,11 +101,11 @@ The daemon version is set by `_whatevrver` in the `PKGBUILD` (together with its
 ```fish
 ./build-local.sh                 # everything (Docker, or DOCKER=podman; flatpak-builder for the Flatpak)
 ./build-local.sh deb appimage    # a selection: deb, appimage, arch, flatpak
-git push origin main v0.6.8
-./release.sh v0.6.8              # needs gh (gh auth login); notes from docs/release-notes/v0.6.8.md
+git push origin main v0.7.0
+./release.sh v0.7.0              # needs gh (gh auth login); notes from docs/release-notes/v0.7.0.md
 ```
 
-Every package also contains the `whatevrd` daemon (version: `_whatevrver` in
+Every package also contains the `whatevrd` daemon (version: `_whatevrver` and `_whatevrcommit` in
 `packaging/arch/PKGBUILD`). The .deb and Arch packages enable it as a systemd
 user service (`whatevrd.socket`); the AppImage and the Flatpak start it from
 the app.

@@ -41,6 +41,13 @@ Gniazdo: %1
     </message>
 </context>
 <context>
+    <name>Autostart</name>
+    <message>
+        <source>Start with the desktop session, in the tray</source>
+        <translation>Uruchamianie razem z pulpitem, w zasobniku</translation>
+    </message>
+</context>
+<context>
     <name>ChatListPane</name>
     <message>
         <source>All</source>
@@ -89,6 +96,10 @@ Gniazdo: %1
     <message>
         <source>Search chats…</source>
         <translation>Szukaj czatów…</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Szukam…</translation>
     </message>
     <message>
         <source>Nothing found</source>
@@ -154,6 +165,10 @@ Gniazdo: %1
         <translation>ostatnio: %1 %2</translation>
     </message>
     <message>
+        <source>This message is too far back in the history to show here</source>
+        <translation>Ta wiadomość jest zbyt daleko w historii, żeby ją tu pokazać</translation>
+    </message>
+    <message>
         <source>This message can no longer be edited</source>
         <translation>Tej wiadomości nie można już edytować</translation>
     </message>
@@ -172,6 +187,10 @@ Gniazdo: %1
     <message>
         <source>Copy text</source>
         <translation>Kopiuj tekst</translation>
+    </message>
+    <message>
+        <source>Forward…</source>
+        <translation>Przekaż dalej…</translation>
     </message>
     <message>
         <source>Download</source>
@@ -194,12 +213,44 @@ Gniazdo: %1
         <translation>Oznacz gwiazdką</translation>
     </message>
     <message>
+        <source>Remove unsent message</source>
+        <translation>Usuń niewysłaną wiadomość</translation>
+    </message>
+    <message>
+        <source>Cancel sending</source>
+        <translation>Anuluj wysyłanie</translation>
+    </message>
+    <message>
+        <source>This whatevrd can&apos;t cancel a send; it needs 0.9.1.1 or newer</source>
+        <translation>Ten whatevrd nie umie anulować wysyłania; potrzebna jest wersja 0.9.1.1 lub nowsza</translation>
+    </message>
+    <message>
+        <source>The message has already gone out</source>
+        <translation>Wiadomość została już wysłana</translation>
+    </message>
+    <message>
+        <source>Could not cancel the send: %1</source>
+        <translation>Nie udało się anulować wysyłania: %1</translation>
+    </message>
+    <message>
         <source>Delete for me</source>
         <translation>Usuń u mnie</translation>
     </message>
     <message>
         <source>Delete for everyone</source>
         <translation>Usuń dla wszystkich</translation>
+    </message>
+    <message>
+        <source>Forwarded to %1 chats</source>
+        <translation>Przekazano do %1 czatów</translation>
+    </message>
+    <message>
+        <source>Forwarded</source>
+        <translation>Przekazano</translation>
+    </message>
+    <message>
+        <source>Could not forward: %1</source>
+        <translation>Nie udało się przekazać: %1</translation>
     </message>
     <message>
         <source>Delete for everyone?</source>
@@ -216,6 +267,10 @@ Gniazdo: %1
     <message>
         <source>Could not save the file</source>
         <translation>Nie udało się zapisać pliku</translation>
+    </message>
+    <message>
+        <source>Search in this chat</source>
+        <translation>Szukaj w tym czacie</translation>
     </message>
     <message>
         <source>Open in its own tab</source>
@@ -256,6 +311,30 @@ Gniazdo: %1
     <message>
         <source>Close tab</source>
         <translation>Zamknij kartę</translation>
+    </message>
+    <message>
+        <source>Search in this chat…</source>
+        <translation>Szukaj w tym czacie…</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Nic nie znaleziono</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 z %2</translation>
+    </message>
+    <message>
+        <source>Older</source>
+        <translation>Starsze</translation>
+    </message>
+    <message>
+        <source>Newer</source>
+        <translation>Nowsze</translation>
+    </message>
+    <message>
+        <source>Close search</source>
+        <translation>Zamknij wyszukiwanie</translation>
     </message>
     <message>
         <source>Find older messages by searching</source>
@@ -341,6 +420,14 @@ Gniazdo: %1
         <translation>Emotki</translation>
     </message>
     <message>
+        <source>Recording %1</source>
+        <translation>Nagrywanie %1</translation>
+    </message>
+    <message>
+        <source>Discard the recording</source>
+        <translation>Odrzuć nagranie</translation>
+    </message>
+    <message>
         <source>You can&apos;t send messages to this chat</source>
         <translation>Nie możesz pisać w tym czacie</translation>
     </message>
@@ -351,6 +438,14 @@ Gniazdo: %1
     <message>
         <source>Type a message…</source>
         <translation>Napisz wiadomość…</translation>
+    </message>
+    <message>
+        <source>Send the voice message</source>
+        <translation>Wyślij wiadomość głosową</translation>
+    </message>
+    <message>
+        <source>Record a voice message</source>
+        <translation>Nagraj wiadomość głosową</translation>
     </message>
     <message>
         <source>Save</source>
@@ -407,8 +502,12 @@ Gniazdo: %1
         <translation>Emotki:</translation>
     </message>
     <message>
-        <source>Tab/Enter inserts, ←/→ selects, Esc closes</source>
-        <translation>Tab/Enter wstawia, ←/→ wybiera, Esc zamyka</translation>
+        <source>Tab/Enter inserts, ←/→ selects, ↓ lets go, Esc closes</source>
+        <translation>Tab/Enter wstawia, ←/→ wybiera, ↓ puszcza, Esc zamyka</translation>
+    </message>
+    <message>
+        <source>Tab replaces the word, ←/→ selects, ↓ lets go, Esc closes</source>
+        <translation>Tab zamienia słowo, ←/→ wybiera, ↓ puszcza, Esc zamyka</translation>
     </message>
 </context>
 <context>
@@ -453,9 +552,21 @@ Gniazdo: %1
         <source>Recently used</source>
         <translation>Ostatnio używane</translation>
     </message>
+    <message>
+        <source>All</source>
+        <translation>Wszystkie</translation>
+    </message>
 </context>
 <context>
     <name>EmojiPicker</name>
+    <message>
+        <source>Search results</source>
+        <translation>Wyniki wyszukiwania</translation>
+    </message>
+    <message>
+        <source>Search…</source>
+        <translation>Szukaj…</translation>
+    </message>
     <message>
         <source>Search emoji (e.g. heart, cat, smile)…</source>
         <translation>Szukaj emotek (np. serce, kot, smile)…</translation>
@@ -467,6 +578,25 @@ Gniazdo: %1
     <message>
         <source>Recently used emoji will appear here</source>
         <translation>Tu pojawią się ostatnio używane</translation>
+    </message>
+</context>
+<context>
+    <name>ForwardDialog</name>
+    <message>
+        <source>Forward to…</source>
+        <translation>Przekaż do…</translation>
+    </message>
+    <message>
+        <source>Forward to %1 chats</source>
+        <translation>Przekaż do %1 czatów</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Przekaż</translation>
+    </message>
+    <message>
+        <source>No chats</source>
+        <translation>Brak czatów</translation>
     </message>
 </context>
 <context>
@@ -543,6 +673,18 @@ Gniazdo: %1
     <message>
         <source>Could not save the file</source>
         <translation>Nie udało się zapisać pliku</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Poprzednie</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Następne</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 z %2</translation>
     </message>
     <message>
         <source>You</source>
@@ -676,6 +818,18 @@ Gniazdo: %1
         <translation>Grafitowe</translation>
     </message>
     <message>
+        <source>Mountains</source>
+        <translation>Górskie</translation>
+    </message>
+    <message>
+        <source>Could not write %1</source>
+        <translation>Nie udało się zapisać %1</translation>
+    </message>
+    <message>
+        <source>Could not remove %1</source>
+        <translation>Nie udało się usunąć %1</translation>
+    </message>
+    <message>
         <source>None</source>
         <translation>Brak</translation>
     </message>
@@ -729,7 +883,7 @@ Gniazdo: %1
     </message>
 </context>
 <context>
-    <name>SettingsDialog</name>
+    <name>SettingsWindow</name>
     <message>
         <source>Settings</source>
         <translation>Ustawienia</translation>
@@ -741,6 +895,10 @@ Gniazdo: %1
     <message>
         <source>Images (*.png *.jpg *.jpeg *.webp *.avif)</source>
         <translation>Obrazy (*.png *.jpg *.jpeg *.webp *.avif)</translation>
+    </message>
+    <message>
+        <source>Choose my picture</source>
+        <translation>Wybierz moje zdjęcie</translation>
     </message>
     <message>
         <source>Colour of my bubbles</source>
@@ -769,6 +927,26 @@ Gniazdo: %1
     <message>
         <source>Looks great, thanks 👍</source>
         <translation>Wygląda świetnie, dzięki 👍</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Wygląd</translation>
+    </message>
+    <message>
+        <source>Messages</source>
+        <translation>Wiadomości</translation>
+    </message>
+    <message>
+        <source>Typing</source>
+        <translation>Pisanie</translation>
+    </message>
+    <message>
+        <source>Autostart</source>
+        <translation>Autostart</translation>
+    </message>
+    <message>
+        <source>Storage</source>
+        <translation>Pamięć</translation>
     </message>
     <message>
         <source>Preview:</source>
@@ -871,6 +1049,102 @@ Gniazdo: %1
         <translation>Rozmówców i moje</translation>
     </message>
     <message>
+        <source>My picture:</source>
+        <translation>Moje zdjęcie:</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>Ty</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>Wybierz…</translation>
+    </message>
+    <message>
+        <source>Use the account&apos;s</source>
+        <translation>Użyj zdjęcia z konta</translation>
+    </message>
+    <message>
+        <source>That picture can&apos;t be read.</source>
+        <translation>Nie da się odczytać tego pliku.</translation>
+    </message>
+    <message>
+        <source>Shown beside your own messages on every network, in place of the account&apos;s picture. It stays on this computer; your contacts don&apos;t see it.</source>
+        <translation>Pokazywane obok Twoich wiadomości we wszystkich sieciach zamiast zdjęcia z konta (przy ustawieniu „Rozmówców i moje”). Zostaje na tym komputerze, Twoi rozmówcy go nie widzą.</translation>
+    </message>
+    <message>
+        <source>Bubble look:</source>
+        <translation>Wygląd dymków:</translation>
+    </message>
+    <message>
+        <source>Flat</source>
+        <translation>Płaskie</translation>
+    </message>
+    <message>
+        <source>3D</source>
+        <translation>3D</translation>
+    </message>
+    <message>
+        <source>Scattered bubbles</source>
+        <translation>Porozrzucane dymki</translation>
+    </message>
+    <message>
+        <source>up to %1°</source>
+        <translation>do %1°</translation>
+    </message>
+    <message>
+        <source>Each bubble leans its own random way, by an angle up to the one set here; a message keeps its angle. Long bubbles lean less, and each gets the room it needs, so none covers another.</source>
+        <translation>Każdy dymek przechyla się w swoją losową stronę, o kąt nie większy niż ustawiony; wiadomość zachowuje swój kąt. Długie dymki przechylają się mniej, a każdy dostaje tyle miejsca, ile potrzebuje, więc żaden nie zasłania innego.</translation>
+    </message>
+    <message>
+        <source>Animated stickers and emoji</source>
+        <translation>Animowane naklejki i emotki</translation>
+    </message>
+    <message>
+        <source>Off: stickers and big emoji show their still picture. Less work for the processor and the graphics card in chats full of stickers, and a way round glitches some graphics drivers show where a picture keeps changing.</source>
+        <translation>Wyłączone: naklejki i duże emotki pokazują nieruchomy obrazek. Mniej pracy dla procesora i karty graficznej w czatach pełnych naklejek, a także sposób na artefakty, które niektóre sterowniki grafiki pokazują w miejscu stale zmieniającego się obrazu.</translation>
+    </message>
+    <message>
+        <source>Link previews</source>
+        <translation>Podglądy linków</translation>
+    </message>
+    <message>
+        <source>Link previews:</source>
+        <translation>Podglądy linków:</translation>
+    </message>
+    <message>
+        <source>Only from the sender</source>
+        <translation>Tylko od nadawcy</translation>
+    </message>
+    <message>
+        <source>Fetched from known sites</source>
+        <translation>Pobierane ze znanych serwisów</translation>
+    </message>
+    <message>
+        <source>Fetched from any site</source>
+        <translation>Pobierane z każdej strony</translation>
+    </message>
+    <message>
+        <source>A link without a preview from the sender&apos;s app can get one fetched by Whatevr KDE: a picture and a title from the site. The site then sees your IP address when the message shows up, even if you don&apos;t open the link. Known sites: YouTube, Facebook, Instagram, TikTok, X, Reddit, Vimeo, Spotify, Wikipedia, GitHub, and your own below.</source>
+        <translation>Link, do którego aplikacja nadawcy nie dołączyła podglądu, może dostać podgląd pobrany przez Whatevr KDE: obrazek i tytuł ze strony. Strona widzi wtedy Twój adres IP, gdy wiadomość się pojawi, nawet jeśli nie otworzysz linku. Znane serwisy: YouTube, Facebook, Instagram, TikTok, X, Reddit, Vimeo, Spotify, Wikipedia, GitHub oraz Twoje własne poniżej.</translation>
+    </message>
+    <message>
+        <source>Your own known sites:</source>
+        <translation>Twoje własne znane serwisy:</translation>
+    </message>
+    <message>
+        <source>A site or a link from it, e.g. news.ycombinator.com</source>
+        <translation>Serwis albo link z niego, np. news.ycombinator.com</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Dodaj</translation>
+    </message>
+    <message>
+        <source>That isn&apos;t a site&apos;s address.</source>
+        <translation>To nie jest adres serwisu.</translation>
+    </message>
+    <message>
         <source>Sending photos and videos</source>
         <translation>Wysyłanie zdjęć i filmów</translation>
     </message>
@@ -895,6 +1169,10 @@ Gniazdo: %1
         <translation>Standardowa: zdjęcia do 4 MP, filmy 720p. HD: zdjęcia do 12 MP, filmy 1080p. Oryginał: pliki bez zmian, filmy tylko przepakowane do MP4. Zdjęcia i filmy, które mieszczą się w limicie, idą bez zmian. Jakość można też zmienić przy wysyłaniu.</translation>
     </message>
     <message>
+        <source>x264 (software)</source>
+        <translation>x264 (programowy)</translation>
+    </message>
+    <message>
         <source>Video encoder: checking…</source>
         <translation>Koder wideo: sprawdzanie…</translation>
     </message>
@@ -907,16 +1185,8 @@ Gniazdo: %1
         <translation>Koder wideo: %1</translation>
     </message>
     <message>
-        <source>x264 (software)</source>
-        <translation>x264 (programowy)</translation>
-    </message>
-    <message>
         <source>Video encoder: %1, then %2</source>
         <translation>Koder wideo: %1, a gdy zawiedzie: %2</translation>
-    </message>
-    <message>
-        <source>Typing</source>
-        <translation>Pisanie</translation>
     </message>
     <message>
         <source>Spell checking</source>
@@ -939,8 +1209,60 @@ Gniazdo: %1
         <translation>Podpowiadanie emotek podczas pisania</translation>
     </message>
     <message>
-        <source>Emoji matching the word you type (e.g. “love”, “cat”) show above the message field. Type a colon to look one up: “:heart”, “:joy”. Tab inserts the first.</source>
-        <translation>Nad polem wiadomości pojawiają się emotki pasujące do pisanego słowa (np. „kocham”, „kot”). Wpisz dwukropek, żeby wyszukać emotkę: „:serce”, „:joy”. Tab wstawia pierwszą.</translation>
+        <source>Emoji matching the word you type (e.g. “love”, “cat”) show above the message field. Type a colon to look one up: “:heart”, “:joy”. Tab puts the chosen one in place of the word.</source>
+        <translation>Nad polem wiadomości pojawiają się emotki pasujące do pisanego słowa (np. „kocham”, „kot”). Wpisz dwukropek, żeby wyszukać emotkę: „:serce”, „:joy”. Tab wstawia wybraną w miejsce słowa.</translation>
+    </message>
+    <message>
+        <source>Start with the desktop, in the tray</source>
+        <translation>Uruchamiaj razem z pulpitem, w zasobniku</translation>
+    </message>
+    <message>
+        <source>Notifications and the unread count work from the start; the window opens from the tray icon.</source>
+        <translation>Powiadomienia i licznik nieprzeczytanych działają od razu; okno otwiera się z ikony w zasobniku.</translation>
+    </message>
+    <message>
+        <source>WhatsApp&apos;s data:</source>
+        <translation>Dane WhatsApp:</translation>
+    </message>
+    <message>
+        <source>The cache (previews, thumbnails, link previews, prepared attachments) can be made again, so it can be limited and cleared. WhatsApp&apos;s data can&apos;t: whatevrd&apos;s message database and the photos and files as they arrived (WhatsApp keeps them on its servers only for a while). It is counted here, never deleted.</source>
+        <translation>Pamięć podręczną (podglądy, miniatury, podglądy linków, przygotowane załączniki) można utworzyć ponownie, więc da się ją ograniczyć i wyczyścić. Danych WhatsApp nie: bazy wiadomości whatevrd oraz zdjęć i plików w postaci, w jakiej przyszły (WhatsApp trzyma je na serwerach tylko przez jakiś czas). Są tu liczone, nigdy usuwane.</translation>
+    </message>
+    <message>
+        <source>Keep the cache under</source>
+        <translation>Utrzymuj pamięć podręczną poniżej</translation>
+    </message>
+    <message>
+        <source>Previews, thumbnails and link previews are deleted; they are made again when shown. Messages, photos and files stay.</source>
+        <translation>Podglądy, miniatury i podglądy linków zostaną usunięte; utworzą się ponownie przy wyświetleniu. Wiadomości, zdjęcia i pliki zostają.</translation>
+    </message>
+    <message>
+        <source>Disk space</source>
+        <translation>Miejsce na dysku</translation>
+    </message>
+    <message>
+        <source>App cache:</source>
+        <translation>Pamięć podręczna aplikacji:</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>Limit</translation>
+    </message>
+    <message>
+        <source>GB</source>
+        <translation>GB</translation>
+    </message>
+    <message>
+        <source>Checked now and every few hours; what has not been used for the longest goes first. Files used in the last hour stay.</source>
+        <translation>Sprawdzane od razu i co kilka godzin; najpierw znika to, czego najdłużej nie używano. Pliki użyte w ostatniej godzinie zostają.</translation>
+    </message>
+    <message>
+        <source>Clear cache</source>
+        <translation>Wyczyść pamięć podręczną</translation>
+    </message>
+    <message>
+        <source>Clear the cache?</source>
+        <translation>Wyczyścić pamięć podręczną?</translation>
     </message>
 </context>
 <context>
@@ -979,6 +1301,13 @@ Gniazdo: %1
     <message>
         <source>Player: %1</source>
         <translation>Odtwarzacz: %1</translation>
+    </message>
+</context>
+<context>
+    <name>VoiceRecorder</name>
+    <message>
+        <source>No microphone found</source>
+        <translation>Nie znaleziono mikrofonu</translation>
     </message>
 </context>
 <context>

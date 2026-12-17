@@ -18,6 +18,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QImage>
 #include <QImageReader>
 #include <QLocale>
@@ -25,20 +26,41 @@
 #include <QMimeDatabase>
 #include <QPixmap>
 #include <QStandardPaths>
+#include <QTextBoundaryFinder>
 #include <QWindow>
 
 namespace {
-const QString kIcon = QStringLiteral("io.github.damiankantorski.whatevr-kde");
+const QString kIcon = QStringLiteral(WHATEVR_KDE_APPID);
+const QString kUnreadIcon = QStringLiteral(WHATEVR_KDE_APPID "-unread");
+
+// Plasma finds the icons by name (and themes may restyle them). Other trays
+// (Cinnamon's, GNOME's extensions) look the name up in their own theme, which
+// knows nothing of an AppImage's icons: they get the picture itself.
+bool trayByName()
+{
+    return qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(QStringLiteral("KDE"), Qt::CaseInsensitive)
+        && qEnvironmentVariableIsEmpty("APPIMAGE");
+}
+
+QIcon trayIcon(const QString &name)
+{
+    return QIcon(QStringLiteral(":/appicons/%1.svg").arg(name));
+}
 }
 
 Desktop::Desktop(QObject *parent)
     : QObject(parent)
 {
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &Desktop::clipboardChanged);
     m_tray = new KStatusNotifierItem(QStringLiteral("whatevr-kde"), this);
     m_tray->setCategory(KStatusNotifierItem::Communications);
     m_tray->setTitle(QStringLiteral("Whatevr KDE"));
-    m_tray->setIconByName(kIcon);
-    m_tray->setToolTip(kIcon, QStringLiteral("Whatevr KDE"), QString());
+    m_byName = trayByName();
+    if (m_byName)
+        m_tray->setIconByName(kIcon);
+    else
+        m_tray->setIconByPixmap(trayIcon(kIcon));
+    setTrayToolTip(QString());
     m_tray->setStatus(KStatusNotifierItem::Active);
     connect(m_tray, &KStatusNotifierItem::quitRequested, this, &Desktop::quitRequested);
     // with a window the icon shows and hides it by itself; without one it
@@ -124,7 +146,7 @@ void Desktop::setUnread(int n)
     QDBusMessage msg = QDBusMessage::createSignal(QStringLiteral("/io/github/damiankantorski/whatevr_kde"),
                                                   QStringLiteral("com.canonical.Unity.LauncherEntry"),
                                                   QStringLiteral("Update"));
-    msg << QStringLiteral("application://io.github.damiankantorski.whatevr-kde.desktop")
+    msg << QStringLiteral("application://" WHATEVR_KDE_APPID ".desktop")
         << QVariantMap{{QStringLiteral("count"), qint64(n)}, {QStringLiteral("count-visible"), n > 0}};
     QDBusConnection::sessionBus().send(msg);
     Q_EMIT unreadChanged();
@@ -136,13 +158,23 @@ void Desktop::updateTray()
         return;
     if (m_unread > 0) {
         m_tray->setStatus(KStatusNotifierItem::NeedsAttention);
-        m_tray->setAttentionIconByName(QStringLiteral("io.github.damiankantorski.whatevr-kde-unread"));
-        m_tray->setToolTip(kIcon, QStringLiteral("Whatevr KDE"),
-                           tr("%n unread message(s)", "", m_unread));
+        if (m_byName)
+            m_tray->setAttentionIconByName(kUnreadIcon);
+        else
+            m_tray->setAttentionIconByPixmap(trayIcon(kUnreadIcon));
+        setTrayToolTip(tr("%n unread message(s)", "", m_unread));
     } else {
         m_tray->setStatus(KStatusNotifierItem::Active);
-        m_tray->setToolTip(kIcon, QStringLiteral("Whatevr KDE"), QString());
+        setTrayToolTip(QString());
     }
+}
+
+void Desktop::setTrayToolTip(const QString &subTitle)
+{
+    if (m_byName)
+        m_tray->setToolTip(kIcon, QStringLiteral("Whatevr KDE"), subTitle);
+    else
+        m_tray->setToolTip(trayIcon(kIcon), QStringLiteral("Whatevr KDE"), subTitle);
 }
 
 void Desktop::notify(const QVariantMap &row)
@@ -154,7 +186,7 @@ void Desktop::notify(const QVariantMap &row)
         old->close();
 
     auto *n = new KNotification(QStringLiteral("message"), KNotification::CloseOnTimeout);
-    n->setComponentName(QStringLiteral("whatevr-kde"));
+    n->setComponentName(QStringLiteral(WHATEVR_KDE_EXE));   // its .notifyrc
     n->setTitle(row.value(QStringLiteral("title")).toString().toHtmlEscaped());
     QString body = row.value(QStringLiteral("body")).toString();
     const int count = row.value(QStringLiteral("count")).toInt();
@@ -339,6 +371,93 @@ bool Desktop::sameDay(double a, double b) const
     return localTime(a).date() == localTime(b).date();
 }
 
+namespace {
+// Unicode's Extended_Pictographic, in ranges (emoji-data.txt, condensed);
+// regional indicators and skin tone modifiers are matched apart
+bool pictographic(char32_t c)
+{
+    static constexpr struct { char32_t lo, hi; } ranges[] = {
+        {0x00A9, 0x00A9}, {0x00AE, 0x00AE}, {0x203C, 0x203C}, {0x2049, 0x2049}, {0x2122, 0x2122},
+        {0x2139, 0x2139}, {0x2194, 0x2199}, {0x21A9, 0x21AA}, {0x231A, 0x231B}, {0x2328, 0x2328},
+        {0x2388, 0x2388}, {0x23CF, 0x23CF}, {0x23E9, 0x23F3}, {0x23F8, 0x23FA}, {0x24C2, 0x24C2},
+        {0x25AA, 0x25AB}, {0x25B6, 0x25B6}, {0x25C0, 0x25C0}, {0x25FB, 0x25FE}, {0x2600, 0x27BF},
+        {0x2934, 0x2935}, {0x2B05, 0x2B07}, {0x2B1B, 0x2B1C}, {0x2B50, 0x2B50}, {0x2B55, 0x2B55},
+        {0x3030, 0x3030}, {0x303D, 0x303D}, {0x3297, 0x3297}, {0x3299, 0x3299},
+        {0x1F000, 0x1F1E5}, {0x1F200, 0x1F3FA}, {0x1F400, 0x1FAFF}, {0x1FC00, 0x1FFFD},
+    };
+    for (const auto &r : ranges)
+        if (c >= r.lo && c <= r.hi)
+            return true;
+    return false;
+}
+
+bool regional(char32_t c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
+
+// one grapheme of an emoji: a pictograph, a flag, or a keycap (1️⃣), with
+// what may follow: variation selectors, skin tones, ZWJ parts, tag letters
+bool emojiCluster(QStringView g)
+{
+    const QList<uint> cps = g.toUcs4();
+    if (cps.isEmpty())
+        return false;
+    const char32_t first = cps.first();
+    bool keycapBase = (first >= u'0' && first <= u'9') || first == u'#' || first == u'*';
+    if (!pictographic(first) && !regional(first) && !keycapBase)
+        return false;
+    bool keycap = false;
+    for (qsizetype i = 1; i < cps.size(); ++i) {
+        const char32_t c = cps.at(i);
+        if (c == 0x20E3)
+            keycap = true;
+        else if (!(c == 0x200D || c == 0xFE0F || c == 0xFE0E || (c >= 0x1F3FB && c <= 0x1F3FF)
+                   || (c >= 0xE0020 && c <= 0xE007F) || pictographic(c) || regional(c)))
+            return false;
+    }
+    return !keycapBase || keycap;
+}
+} // namespace
+
+bool Desktop::isJumbo(const QString &text) const
+{
+    if (text.isEmpty() || text.size() > 48)
+        return false;
+    QTextBoundaryFinder f(QTextBoundaryFinder::Grapheme, text);
+    int count = 0;
+    qsizetype start = 0;
+    while (f.toNextBoundary() != -1) {
+        const QStringView g = QStringView(text).mid(start, f.position() - start);
+        start = f.position();
+        if (g.trimmed().isEmpty())
+            continue;
+        if (!emojiCluster(g) || ++count > 3)
+            return false;
+    }
+    return count > 0;
+}
+
+QString Desktop::initials(const QString &name) const
+{
+    // words are runs of letters: "Anna-Lee" gives AL, "+48 600 …" nothing
+    QString out;
+    int taken = 0;
+    bool inWord = false;
+    for (const uint u : name.toUcs4()) {
+        if (taken == 2)
+            break;
+        const char32_t c = u;
+        if (!QChar::isLetter(c)) {
+            inWord = false;
+            continue;
+        }
+        if (!inWord) {
+            out += QString::fromUcs4(&c, 1).toUpper();
+            ++taken;
+        }
+        inWord = true;
+    }
+    return out;
+}
+
 QString Desktop::formatTime(double ms) const
 {
     return QLocale().toString(localTime(ms).time(), QLocale::ShortFormat);
@@ -385,6 +504,23 @@ int Desktop::keyboardModifiers() const
 double Desktop::now() const
 {
     return double(QDateTime::currentMSecsSinceEpoch());
+}
+
+bool Desktop::clipboardHasImage() const
+{
+    const QMimeData *md = QGuiApplication::clipboard()->mimeData();
+    return md && md->hasImage();
+}
+
+bool Desktop::clipboardHasText() const
+{
+    const QMimeData *md = QGuiApplication::clipboard()->mimeData();
+    return md && md->hasText();
+}
+
+QString Desktop::clipboardText() const
+{
+    return QGuiApplication::clipboard()->text();
 }
 
 QString Desktop::clipboardImageToFile() const

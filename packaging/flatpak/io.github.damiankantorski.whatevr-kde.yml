@@ -73,14 +73,16 @@ modules:
         GOFLAGS: -modcacherw -trimpath -buildvcs=false
     build-commands:
       - GOPROXY="file://$PWD/goproxy" GOMODCACHE="$PWD/gomodcache"
-        go -C whatevrd build -tags sqlite_fts5 -ldflags "-s -w -X main.version=0.9.1"
+        go -C whatevrd build -tags sqlite_fts5 -ldflags "-s -w -X main.version=0.9.1.2"
         -o /app/bin/whatevrd ./cmd/whatevrd
       - install -Dm644 LICENSE /app/share/licenses/io.github.damiankantorski.whatevr-kde/whatevr/LICENSE
       - install -Dm644 whatevrd/whatsmeow/LICENSE /app/share/licenses/io.github.damiankantorski.whatevr-kde/whatsmeow/LICENSE
     sources:
       - type: archive
-        url: https://github.com/codelif/whatevr/releases/download/v0.9.1/whatevr-0.9.1.tar.gz
-        sha256: 474c68807e30ea4fc72d832e13357124a69ac13d31f19cbccc075f9dfee737df
+        # our fork (upstream 0.9.1 plus send_cancel and voice messages); the
+        # commit is _whatevrcommit in packaging/arch/PKGBUILD
+        url: https://github.com/DamianKantorski/whatevr/archive/4fb3408cfa7ac45ef4965353c92972d94b68d8f5.tar.gz
+        sha256: c2d4738d4dc21b791287dfd90b4d5872cbdf5475f4749d02aea9291c4e932949
       - whatevrd-go-sources.json
 
   # spell checking dictionaries (Sonnet/hunspell finds them in /app/share/hunspell)

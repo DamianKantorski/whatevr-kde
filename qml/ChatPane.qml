@@ -12,6 +12,10 @@ FocusScope {
     id: page
 
     required property string chatId
+    // what this chat's network can do beyond the common things ("star", ...)
+    function canDo(feature) {
+        return Messenger.can(Messenger.serviceOf(chatId), feature);
+    }
     required property bool focused
     property bool inGroup: false
     readonly property var chat: chatView.object
@@ -49,33 +53,43 @@ FocusScope {
         onObjectChanged: {
             page.markRead();
             // the phone answered: what it sent sits past our window
-            if (!page.chat.loading_older && messages.ready && messages.exhausted && list.wantOlder
-                    && messages.windowSize < 256)
-                messages.extendOlder(Math.min(50, 256 - messages.windowSize));
+            if (!page.chat.loading_older && rows.ready && rows.exhausted && list.wantOlder
+                    && rows.windowSize < 256)
+                rows.extendOlder(Math.min(50, 256 - rows.windowSize));
         }
     }
 
     View {
-        id: messages
+        id: rows
         // the live edge; newest first so the list grows upward from the bottom
         view: "messages"
         params: ({chat_id: page.chatId, latest: {}})
         limit: 60
         descending: true
-        onAboutToUpdate: list.wasAtNewest = list.newestVisible()
+        onAboutToUpdate: list.wasAtNewest = list.atNewestEdge()
         onUpdated: {
             page.markRead();
+            if (page.pendingJump)
+                Qt.callLater(page.tryJump);
             if (viewerLoader.item && viewerLoader.item.message)
-                viewerLoader.item.refresh(byId(viewerLoader.item.message.id));
+                viewerLoader.item.refresh(messages.byId(viewerLoader.item.message.id));
             // a new message or a reaction under the newest: keep the bottom in view
             if (list.wasAtNewest)
                 Qt.callLater(list.positionViewAtBeginning);
         }
     }
 
+    // what the list shows: the rows, with photos sent together as one album
+    MessageGroups {
+        id: messages
+        source: rows
+        service: Messenger.serviceOf(page.chatId)
+    }
+
     // the account itself, for my own picture beside my bubbles
     View {
         id: selfView
+        service: Messenger.serviceOf(page.chatId)
         view: "self"
         enabled: Settings.bubbleAvatars === 2
     }
@@ -107,7 +121,7 @@ FocusScope {
 
     // --- read receipts: the newest message we actually see
     function markRead() {
-        if (!messages.ready || messages.count === 0 || !root.active || !root.visible || !page.visible)
+        if (!rows.ready || messages.count === 0 || !root.active || !root.visible || !page.visible)
             return;
         if (!(chat.unread > 0 || chat.marked_unread))
             return;
@@ -115,7 +129,7 @@ FocusScope {
         if (!newest || newest.id === lastMarked)
             return;
         lastMarked = newest.id;
-        Client.call("chat_mark_read", {chat_id: chatId, up_to_message_id: newest.id});
+        Messenger.call("chat_mark_read", {chat_id: chatId, up_to_message_id: newest.id});
     }
 
     Connections {
@@ -125,14 +139,123 @@ FocusScope {
 
     // --- older history: the local store first, then the phone
     function loadOlder() {
-        if (!messages.ready || messages.extending)
+        if (!rows.ready || rows.extending)
             return;
         const cap = 256;
-        if (!messages.exhausted && messages.windowSize < cap) {
-            messages.extendOlder(Math.min(50, cap - messages.windowSize));
-        } else if (messages.exhausted && !chat.history_exhausted && !chat.loading_older) {
-            Client.call("chat_request_older", {chat_id: chatId});
+        if (!rows.exhausted && rows.windowSize < cap) {
+            rows.extendOlder(Math.min(50, cap - rows.windowSize));
+        } else if (rows.exhausted && !chat.history_exhausted && !chat.loading_older) {
+            Messenger.call("chat_request_older", {chat_id: chatId});
         }
+    }
+
+    // --- going to a message (a search hit): scrolled to and flashed; older
+    // history is loaded until it turns up, as far as the window can go
+    property string flashId: ""
+    property string pendingJump: ""
+    property int jumpTries: 0
+    Timer {
+        id: flashTimer
+        interval: 1600
+        onTriggered: page.flashId = ""
+    }
+    function jumpTo(id) {
+        pendingJump = id;
+        jumpTries = 0;
+        tryJump();
+    }
+    function tryJump() {
+        if (!pendingJump)
+            return;
+        const i = messages.indexOf(pendingJump);
+        if (i >= 0) {
+            list.positionViewAtIndex(i, ListView.Center);
+            flashId = pendingJump;
+            flashTimer.restart();
+            pendingJump = "";
+            return;
+        }
+        // the daemon's window stops at 256
+        const cap = 256;
+        if (jumpTries++ < 60 && !rows.exhausted && rows.windowSize < cap) {
+            if (!rows.extending)
+                rows.extendOlder(100);
+        } else {
+            pendingJump = "";
+            root.showError(qsTr("This message is too far back in the history to show here"));
+        }
+    }
+
+    // --- search in this chat: the hits newest first, stepped through with
+    // the arrows (or Enter / Shift+Enter)
+    property bool searching: false
+    property var hits: []
+    property int hitIndex: -1
+    property bool hitsMore: false
+    property bool hitsLoading: false
+    function openSearch() {
+        searching = true;
+        Qt.callLater(() => searchField.forceActiveFocus());
+    }
+    function closeSearch() {
+        searching = false;
+        hits = [];
+        hitIndex = -1;
+        searchField.text = "";
+        composer.focusInput();
+    }
+    function runSearch(more) {
+        const q = searchField.text.trim();
+        if (!q) {
+            hits = [];
+            hitIndex = -1;
+            return;
+        }
+        hitsLoading = true;
+        const before = more && hits.length ? hits[hits.length - 1].id : "";
+        Messenger.call("search_messages", {chat_id: chatId, query: q, limit: 50, before: before}, (res, err) => {
+            hitsLoading = false;
+            if (q !== searchField.text.trim())
+                return;
+            if (err) {
+                root.showError(err.message);
+                return;
+            }
+            const found = res.messages || [];
+            hits = more ? hits.concat(found) : found;
+            hitsMore = !!res.more;
+            if (!more && hits.length) {
+                hitIndex = 0;
+                jumpTo(hits[0].id);
+            } else if (!more) {
+                hitIndex = -1;
+            }
+        });
+    }
+    // older: further back (the hits are newest first)
+    function stepHit(older) {
+        if (!hits.length)
+            return;
+        const next = hitIndex + (older ? 1 : -1);
+        if (next >= hits.length) {
+            if (hitsMore && !hitsLoading)
+                runSearch(true);
+            return;
+        }
+        if (next < 0)
+            return;
+        hitIndex = next;
+        jumpTo(hits[next].id);
+    }
+    Timer {
+        id: searchDelay
+        interval: 350
+        onTriggered: page.runSearch(false)
+    }
+    Shortcut {
+        sequences: [StandardKey.Find]
+        enabled: page.focused
+        onActivated: page.openSearch()
     }
 
     // --- typing: composing while keys come, paused after five quiet seconds
@@ -146,15 +269,15 @@ FocusScope {
         if (composing === on)
             return;
         composing = on;
-        Client.call("chat_typing", {chat_id: chatId, composing: on});
+        Messenger.call("chat_typing", {chat_id: chatId, composing: on});
     }
-    Component.onDestruction: if (composing) Client.call("chat_typing", {chat_id: chatId, composing: false})
+    Component.onDestruction: if (composing) Messenger.call("chat_typing", {chat_id: chatId, composing: false})
 
     function send(text) {
         if (composer.editing) {
             const id = composer.editing.id;
             if (text && text !== composer.editing.text)
-                Client.call("message_edit", {message_id: id, text: text}, (res, err) => {
+                Messenger.call("message_edit", {message_id: id, text: text}, (res, err) => {
                     if (err && err.code === "ERROR_CODE_EXPIRED")
                         root.showError(qsTr("This message can no longer be edited"));
                 });
@@ -166,7 +289,7 @@ FocusScope {
             // prepared to the chosen quality, then sent in order (Outbox, C++)
             Outbox.send(chatId, composer.attachments, text, replyTo, composer.asDocument, composer.quality);
         } else {
-            Client.call("send_text", {chat_id: chatId, text: text, reply_to: replyTo, key: Client.newKey()});
+            Messenger.call("send_text", {chat_id: chatId, text: text, reply_to: replyTo, key: Messenger.newKey()});
         }
         setComposing(false);
         typingTimer.stop();
@@ -194,9 +317,12 @@ FocusScope {
             onClosed: Qt.callLater(() => viewerLoader.active = false)
         }
     }
-    function showMedia(message) {
+    // items: what the arrows step through -- an album's own photos when it
+    // was opened from one; else the chat's photos and videos
+    function showMedia(message, items) {
         viewerLoader.active = true;
-        viewerLoader.item.show(message);
+        viewerLoader.item.lookup = id => messages.byId(id);
+        viewerLoader.item.show(message, items || messages.media());
     }
 
     // --- the message menu
@@ -204,6 +330,9 @@ FocusScope {
         id: messageMenu
         readonly property var m: page.menuMessage
         readonly property var media: H.mediaOf(m || {}) || ({})
+        // ours and not gone out (yet or ever): it can only be taken back
+        readonly property bool unsent: !!m && !!m.from_me
+            && (m.status === "MESSAGE_STATUS_PENDING" || m.status === "MESSAGE_STATUS_FAILED")
 
         QQC2.MenuItem {
             // quick reactions in one row
@@ -216,7 +345,7 @@ FocusScope {
                         text: modelData
                         onClicked: {
                             const mine = (messageMenu.m.reaction_counts || []).some(r => r.mine && r.emoji === modelData);
-                            Client.call("message_react", {message_id: messageMenu.m.id, emoji: mine ? "" : modelData});
+                            Messenger.call("message_react", {message_id: messageMenu.m.id, emoji: mine ? "" : modelData, toggle: modelData});
                             messageMenu.close();
                         }
                     }
@@ -235,8 +364,10 @@ FocusScope {
             }
             background: Item {}
             enabled: !messageMenu.m.revoked
+            visible: page.canDo("react")
+            height: visible ? implicitHeight : 0
         }
-        QQC2.MenuSeparator {}
+        QQC2.MenuSeparator { visible: page.canDo("react") }
         QQC2.MenuItem {
             text: qsTr("Reply")
             icon.name: "mail-reply-sender"
@@ -258,11 +389,20 @@ FocusScope {
             onTriggered: Desktop.copyText(messageMenu.m.text)
         }
         QQC2.MenuItem {
+            text: qsTr("Forward…")
+            icon.name: "mail-forward"
+            visible: !messageMenu.m.revoked && !messageMenu.unsent
+            height: visible ? implicitHeight : 0
+            onTriggered: forwardDialog.forward(messageMenu.m)
+        }
+        QQC2.MenuItem {
             text: qsTr("Download")
             icon.name: "download"
-            visible: !!H.mediaOf(messageMenu.m || {}) && !messageMenu.media.path && !messageMenu.media.downloading
+            visible: (!!H.mediaOf(messageMenu.m || {}) && !messageMenu.media.path && !messageMenu.media.downloading)
+                     || (!!messageMenu.m && messageMenu.m.body_case === "album" && !!messageMenu.m.album
+                         && messageMenu.m.album.items.some(i => { const f = H.mediaOf(i) || {}; return !f.path && !f.downloading; }))
             height: visible ? implicitHeight : 0
-            onTriggered: Client.call("media_download", {message_id: messageMenu.m.id})
+            onTriggered: H.mediaIdsOf(messageMenu.m).forEach(id => Messenger.call("media_download", {message_id: id}))
         }
         QQC2.MenuItem {
             text: qsTr("Save as…")
@@ -285,21 +425,46 @@ FocusScope {
         QQC2.MenuItem {
             text: messageMenu.m.starred ? qsTr("Unstar") : qsTr("Star")
             icon.name: "starred-symbolic"
-            onTriggered: Client.call("message_star", {message_id: messageMenu.m.id, starred: !messageMenu.m.starred})
+            visible: page.canDo("star")
+            height: visible ? implicitHeight : 0
+            onTriggered: Messenger.call("message_star", {message_id: messageMenu.m.id, starred: !messageMenu.m.starred})
         }
         QQC2.MenuSeparator {}
         QQC2.MenuItem {
+            text: messageMenu.m.status === "MESSAGE_STATUS_FAILED" ? qsTr("Remove unsent message") : qsTr("Cancel sending")
+            icon.name: "dialog-cancel"
+            visible: messageMenu.unsent
+            height: visible ? implicitHeight : 0
+            onTriggered: Messenger.call("send_cancel", {message_id: messageMenu.m.id}, (res, err) => {
+                if (err && err.code === "ERROR_CODE_UNKNOWN_METHOD")
+                    root.showError(qsTr("This whatevrd can't cancel a send; it needs 0.9.1.1 or newer"));
+                else if (err && err.code === "ERROR_CODE_REJECTED")
+                    root.showError(qsTr("The message has already gone out"));
+                else if (err)
+                    root.showError(qsTr("Could not cancel the send: %1").arg(err.message));
+            })
+        }
+        QQC2.MenuItem {
             text: qsTr("Delete for me")
             icon.name: "edit-delete"
-            onTriggered: Client.call("message_delete", {message_id: messageMenu.m.id})
+            visible: !messageMenu.unsent && page.canDo("delete_for_me")
+            height: visible ? implicitHeight : 0
+            onTriggered: H.idsOf(messageMenu.m).forEach(id => Messenger.call("message_delete", {message_id: id}))
         }
         QQC2.MenuItem {
             text: qsTr("Delete for everyone")
             icon.name: "edit-delete-remove"
-            visible: !!messageMenu.m.from_me && !messageMenu.m.revoked
+            visible: !!messageMenu.m.from_me && !messageMenu.m.revoked && !messageMenu.unsent
             height: visible ? implicitHeight : 0
             onTriggered: deleteDialog.open()
         }
+    }
+
+    ForwardDialog {
+        id: forwardDialog
+        chats: root.app.chatsView
+        onForwarded: n => root.showPassiveNotification(n > 1 ? qsTr("Forwarded to %1 chats").arg(n) : qsTr("Forwarded"))
+        onFailed: text => root.showError(qsTr("Could not forward: %1").arg(text))
     }
 
     // any emoji as a reaction, from the menu's "+"
@@ -308,7 +473,7 @@ FocusScope {
         closeOnPick: true
         x: (page.width - width) / 2
         y: (page.height - height) / 2
-        onPicked: e => Client.call("message_react", {message_id: page.menuMessage.id, emoji: e})
+        onPicked: e => Messenger.call("message_react", {message_id: page.menuMessage.id, emoji: e})
     }
 
     Kirigami.PromptDialog {
@@ -316,10 +481,10 @@ FocusScope {
         title: qsTr("Delete for everyone?")
         subtitle: qsTr("The message will disappear for everyone in the chat.")
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
-        onAccepted: Client.call("message_revoke", {message_id: page.menuMessage.id}, (res, err) => {
+        onAccepted: H.idsOf(page.menuMessage).forEach(id => Messenger.call("message_revoke", {message_id: id}, (res, err) => {
             if (err && err.code === "ERROR_CODE_EXPIRED")
                 root.showError(qsTr("It is too late to delete this for everyone"));
-        })
+        }))
     }
 
     FileDialog {
@@ -335,6 +500,12 @@ FocusScope {
         spacing: 0
 
         // header: who, what they're doing, and the pane's own actions
+        // the service's colour above the header: which app this chat is on
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 3
+            color: Messenger.colorForId(page.chatId)
+        }
         QQC2.ToolBar {
             Layout.fillWidth: true
             position: QQC2.ToolBar.Header
@@ -368,6 +539,16 @@ FocusScope {
                     }
                 }
                 QQC2.ToolButton {
+                    icon.name: "edit-find"
+                    display: QQC2.AbstractButton.IconOnly
+                    text: qsTr("Search in this chat")
+                    checkable: true
+                    checked: page.searching
+                    QQC2.ToolTip.text: text + " (Ctrl+F)"
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: page.searching ? page.closeSearch() : page.openSearch()
+                }
+                QQC2.ToolButton {
                     visible: page.inGroup
                     icon.name: "window-new"
                     display: QQC2.AbstractButton.IconOnly
@@ -386,17 +567,17 @@ FocusScope {
                         QQC2.MenuItem {
                             text: page.chat.muted ? qsTr("Unmute") : qsTr("Mute")
                             icon.name: page.chat.muted ? "notifications" : "notifications-disabled"
-                            onTriggered: Client.call("chat_mute", {chat_id: page.chatId, muted: !page.chat.muted, duration_ms: 0})
+                            onTriggered: Messenger.call("chat_mute", {chat_id: page.chatId, muted: !page.chat.muted, duration_ms: 0})
                         }
                         QQC2.MenuItem {
                             text: page.chat.pinned ? qsTr("Unpin") : qsTr("Pin")
                             icon.name: "pin"
-                            onTriggered: Client.call("chat_pin", {chat_id: page.chatId, pinned: !page.chat.pinned})
+                            onTriggered: Messenger.call("chat_pin", {chat_id: page.chatId, pinned: !page.chat.pinned})
                         }
                         QQC2.MenuItem {
                             text: page.chat.archived ? qsTr("Unarchive") : qsTr("Archive")
                             icon.name: "archive-insert"
-                            onTriggered: Client.call("chat_archive", {chat_id: page.chatId, archived: !page.chat.archived})
+                            onTriggered: Messenger.call("chat_archive", {chat_id: page.chatId, archived: !page.chat.archived})
                         }
                         QQC2.MenuSeparator {}
                         QQC2.MenuItem {
@@ -421,6 +602,77 @@ FocusScope {
                     QQC2.ToolTip.text: text
                     QQC2.ToolTip.visible: hovered
                     onClicked: Workspace.closeChat(page.chatId)
+                }
+            }
+        }
+
+        // the search bar: the query, where we are among the hits, the arrows
+        QQC2.ToolBar {
+            visible: page.searching
+            Layout.fillWidth: true
+            position: QQC2.ToolBar.Header
+            contentItem: RowLayout {
+                QuietSearchField {
+                    // Ctrl+F is the chat's search (ChatPane)
+                    shortcuts: []
+                    id: searchField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Search in this chat…")
+                    // no live search: on a pause in typing
+                    autoAccept: false
+                    onTextChanged: searchDelay.restart()
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Escape) {
+                            event.accepted = true;
+                            page.closeSearch();
+                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            event.accepted = true;
+                            if (searchDelay.running) {
+                                searchDelay.stop();
+                                page.runSearch(false);
+                            } else {
+                                page.stepHit(!(event.modifiers & Qt.ShiftModifier));
+                            }
+                        }
+                    }
+                }
+                QQC2.Label {
+                    visible: searchField.text.trim().length > 0 && !page.hitsLoading
+                    text: page.hits.length === 0 ? qsTr("Nothing found")
+                        : qsTr("%1 of %2").arg(page.hitIndex + 1).arg(page.hits.length + (page.hitsMore ? "+" : ""))
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.75)
+                }
+                QQC2.BusyIndicator {
+                    visible: page.hitsLoading
+                    running: visible
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                }
+                QQC2.ToolButton {
+                    icon.name: "go-up"
+                    display: QQC2.AbstractButton.IconOnly
+                    text: qsTr("Older")
+                    enabled: page.hits.length > 0 && (page.hitIndex < page.hits.length - 1 || page.hitsMore)
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: page.stepHit(true)
+                }
+                QQC2.ToolButton {
+                    icon.name: "go-down"
+                    display: QQC2.AbstractButton.IconOnly
+                    text: qsTr("Newer")
+                    enabled: page.hitIndex > 0
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: page.stepHit(false)
+                }
+                QQC2.ToolButton {
+                    icon.name: "dialog-close"
+                    display: QQC2.AbstractButton.IconOnly
+                    text: qsTr("Close search")
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: page.closeSearch()
                 }
             }
         }
@@ -460,13 +712,7 @@ FocusScope {
                 id: transcript
                 anchors.fill: parent
 
-                QQC2.ScrollBar.vertical: ThinScrollBar {
-                    parent: transcript
-                    z: 1
-                    x: transcript.mirrored ? 0 : transcript.width - width
-                    y: transcript.topPadding
-                    height: transcript.availableHeight
-                }
+                QQC2.ScrollBar.vertical.policy: QQC2.ScrollBar.AlwaysOff
 
                 ListView {
                     id: list
@@ -474,12 +720,16 @@ FocusScope {
                     clip: true
                     property bool wantOlder: false
                     property bool wasAtNewest: true
-                    // is the newest message (row 0, at the bottom) on screen?
-                    function newestVisible() {
+                    // scrolled all the way down (the newest at the bottom, give
+                    // or take a few pixels)? Only then does an update keep the
+                    // view at the bottom: with the newest merely still in sight,
+                    // scrolling up a little got pulled back down by the next
+                    // update, e.g. the older rows the scroll itself asked for
+                    function atNewestEdge() {
                         if (count === 0)
                             return true;
-                        const it = itemAtIndex(0);
-                        return !!it && it.y < contentY + height && it.y + it.height > contentY;
+                        const bottom = originY + contentHeight + bottomMargin;
+                        return bottom - (contentY + height) < Kirigami.Units.smallSpacing * 2;
                     }
                     model: messages
                     verticalLayoutDirection: ListView.BottomToTop
@@ -505,11 +755,13 @@ FocusScope {
                         // older is the next row down the model (descending)
                         older: index + 1 < messages.count ? messages.get(index + 1) : ({})
                         newer: index > 0 ? messages.get(index - 1) : ({})
+                        flashed: page.flashId !== "" && page.flashId === model.id
                         onContextMenuRequested: (message, at) => {
                             page.menuMessage = message;
                             messageMenu.popup();
                         }
                         onOpenMedia: message => page.showMedia(message)
+                        onOpenAlbumMedia: (message, items) => page.showMedia(message, items)
                         onReplyRequested: message => {
                             composer.replyTo = message;
                             composer.editing = null;
@@ -559,35 +811,82 @@ FocusScope {
                             anchors.horizontalCenter: parent.horizontalCenter
                             QQC2.BusyIndicator {
                                 Layout.alignment: Qt.AlignHCenter
-                                visible: !messages.ready || !!page.chat.loading_older
+                                visible: !rows.ready || !!page.chat.loading_older
                                 running: visible
                             }
                             QQC2.Button {
                                 Layout.alignment: Qt.AlignHCenter
-                                visible: messages.ready && messages.windowSize >= 256 && !messages.exhausted
+                                visible: rows.ready && rows.windowSize >= 256 && !rows.exhausted
                                 text: qsTr("Find older messages by searching")
                                 flat: true
                                 enabled: false
                             }
                             QQC2.Button {
                                 Layout.alignment: Qt.AlignHCenter
-                                visible: messages.ready && messages.exhausted && !page.chat.history_exhausted
+                                visible: rows.ready && rows.exhausted && !page.chat.history_exhausted
                                          && !page.chat.loading_older
                                 text: qsTr("Load older from the phone")
                                 icon.name: "view-history"
-                                onClicked: Client.call("chat_request_older", {chat_id: page.chatId})
+                                onClicked: Messenger.call("chat_request_older", {chat_id: page.chatId})
                             }
                         }
                     }
 
                     Kirigami.PlaceholderMessage {
                         anchors.centerIn: parent
-                        visible: messages.ready && messages.count === 0
+                        visible: rows.ready && messages.count === 0
                         text: qsTr("No messages")
                         icon.name: "dialog-messages"
                     }
                 }
             }
+
+            // not tied to the list's pixels: bubbles differ in height and
+            // are built only near the screen, so the list's content height
+            // is a guess that changes with every bubble built, and a bar
+            // following it grew, shrank and jumped under the mouse. Here
+            // the bar follows the list's pixels only while left alone;
+            // dragged, it keeps its size and picks a message by its place
+            // among all of them
+            ThinScrollBar {
+                id: chatBar
+                z: 1
+                orientation: Qt.Vertical
+                x: transcript.mirrored ? 0 : transcript.width - width
+                y: transcript.topPadding
+                height: transcript.availableHeight
+                // set from the list, not by a hand on the bar
+                property bool syncing: false
+                function follow() {
+                    if (pressed)
+                        return;
+                    syncing = true;
+                    size = list.visibleArea.heightRatio;
+                    position = list.visibleArea.yPosition;
+                    syncing = false;
+                }
+                onPositionChanged: {
+                    if (syncing || !pressed || list.count === 0)
+                        return;
+                    const room = Math.max(0.0001, 1 - size);
+                    const f = Math.max(0, Math.min(1, position / room));
+                    // top of the bar the oldest, bottom the newest (row 0)
+                    if (f >= 0.999)
+                        list.positionViewAtBeginning();
+                    else if (f <= 0.001)
+                        list.positionViewAtEnd();
+                    else
+                        list.positionViewAtIndex(Math.round((1 - f) * (list.count - 1)), ListView.Center);
+                }
+                onPressedChanged: if (!pressed) Qt.callLater(follow)
+                Connections {
+                    target: list
+                    function onContentYChanged() { chatBar.follow() }
+                    function onContentHeightChanged() { chatBar.follow() }
+                    function onHeightChanged() { chatBar.follow() }
+                }
+            }
+
         }
 
         Composer {

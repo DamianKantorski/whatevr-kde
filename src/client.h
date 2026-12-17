@@ -1,6 +1,8 @@
 // The connection to whatevrd: framing, hello, requests and view routing.
 #pragma once
 
+#include "service.h"
+
 #include <QHash>
 #include <QJSValue>
 #include <QLocalSocket>
@@ -21,7 +23,7 @@ class ViewUpdate;
 class Request;
 }
 
-class Client : public QObject
+class Client : public Service
 {
     Q_OBJECT
     QML_ELEMENT
@@ -34,7 +36,9 @@ class Client : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
 
 public:
-    explicit Client(QObject *parent = nullptr);
+    // no default argument: QML would then build its own second copy
+    // instead of taking this one from create()
+    explicit Client(QObject *parent);
     ~Client() override;
 
     static Client *create(QQmlEngine *engine, QJSEngine *);
@@ -42,6 +46,8 @@ public:
 
     bool connected() const { return m_ready; }
     QString daemonVersion() const { return m_version; }
+    // the daemon is this version or newer (dotted numbers; false unknown)
+    Q_INVOKABLE bool daemonAtLeast(const QString &version) const;
     QStringList features() const { return m_features; }
     QString socketPath() const { return m_path; }
     QString lastError() const { return m_lastError; }
@@ -50,19 +56,21 @@ public:
     // ...). callback(result, error): result is the response's result arm as
     // a map ({} for done), error is {code, message} or null.
     Q_INVOKABLE double call(const QString &method, const QVariantMap &params = {},
-                            const QJSValue &callback = QJSValue());
+                            const QJSValue &callback = QJSValue()) override;
 
     // The same for C++: reply(result, error), error empty on success.
-    using Reply = std::function<void(const QVariantMap &result, const QVariantMap &error)>;
-    void call(const QString &method, const QVariantMap &params, Reply reply);
+    void call(const QString &method, const QVariantMap &params, Reply reply) override;
+
+    QString serviceName() const override { return QString(whatsapp); }
+    bool isConnected() const override { return m_ready; }
 
     // A random key for sends (dedup across reconnects).
     Q_INVOKABLE QString newKey() const;
 
     // used by View
-    quint64 subscribe(View *view, const QString &viewName, const QVariantMap &params, uint limit);
-    void unsubscribe(quint64 sub);
-    void extend(quint64 sub, uint count, bool older);
+    quint64 subscribe(View *view, const QString &viewName, const QVariantMap &params, uint limit) override;
+    void unsubscribe(quint64 sub) override;
+    void extend(quint64 sub, uint count, bool older) override;
 
 Q_SIGNALS:
     void connectedChanged();

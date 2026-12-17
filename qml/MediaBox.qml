@@ -16,10 +16,24 @@ Item {
     readonly property string kind: message.body_case
     readonly property var media: H.mediaOf(message) || ({})
     readonly property bool isSticker: kind === "sticker"
-    readonly property bool isVideo: H.isVideo(kind)
+    // a GIF file plays in the bubble itself, like a sticker
+    readonly property bool gifFile: H.isGifFile(message)
+    readonly property bool isVideo: H.isVideo(kind) && !gifFile
     readonly property bool hasFile: !!media.path
-    readonly property string shownPath: isVideo ? (media.thumbnail_path || "")
-                                                : (media.path || media.thumbnail_path || "")
+    // an animated sticker (WebP): its still picture under the animation
+    readonly property bool playable: isSticker && !!message.sticker && !!message.sticker.animated && hasFile
+    readonly property bool stillOnly: isVideo || (isSticker && !!media.mime && !media.mime.startsWith("image/"))
+    readonly property string shownPath: stillOnly ? (media.thumbnail_path || "")
+                                                  : (media.path || media.thumbnail_path || "")
+    // the frames, once something plays them: the still picture then goes,
+    // or it would show through a sticker's transparent parts
+    readonly property bool animating: animated.status === Image.Ready
+    // what AnimatedImage plays: the file
+    readonly property string animUrl: gifFile ? (hasFile && visibleNow ? Desktop.fileUrl(media.path) : "")
+                                      : playable && mayAnimate ? Desktop.fileUrl(media.path) : ""
+    readonly property bool visibleNow: visible && Qt.application.state === Qt.ApplicationActive
+    // stickers and emoji play only while seen, and only with Settings.animatedStickers
+    readonly property bool mayAnimate: visibleNow && Settings.animatedStickers
 
     signal openRequested(var message)
 
@@ -41,6 +55,7 @@ Item {
             id: img
             anchors.fill: parent
             source: Desktop.thumbUrl(box.shownPath)
+            visible: !box.animating
             fillMode: box.isSticker ? Image.PreserveAspectFit : Image.PreserveAspectCrop
             asynchronous: true
             smooth: true
@@ -52,19 +67,22 @@ Item {
         }
 
         AnimatedImage {
+            id: animated
             anchors.fill: parent
-            visible: box.isSticker && box.message.sticker && box.message.sticker.animated && !box.message.sticker.lottie && box.hasFile
-            source: visible ? Desktop.fileUrl(box.media.path) : ""
-            fillMode: Image.PreserveAspectFit
+            visible: source.toString() !== ""
+            // WhatsApp's animated WebP as it is
+            source: box.animUrl
+            fillMode: box.gifFile ? Image.PreserveAspectCrop : Image.PreserveAspectFit
             // no frame cache: with it every sticker keeps all its frames
             // decoded at full size (a 512 px, 60-frame one is ~60 MB), and
             // they are decoded at the size they are drawn at
             cache: false
-            // (stickers are square; a box would stretch frames to fill it)
-            sourceSize.width: Math.ceil(Math.min(width, height) * Screen.devicePixelRatio)
-            sourceSize.height: Math.ceil(Math.min(width, height) * Screen.devicePixelRatio)
+            // (stickers are square; a box would stretch frames to fill it;
+            // a GIF's box has the GIF's own shape)
+            sourceSize.width: Math.ceil((box.gifFile ? width : Math.min(width, height)) * Screen.devicePixelRatio)
+            sourceSize.height: Math.ceil((box.gifFile ? height : Math.min(width, height)) * Screen.devicePixelRatio)
             // only animated while somebody can see it
-            playing: visible && Qt.application.state === Qt.ApplicationActive
+            playing: box.visibleNow
         }
     }
 
@@ -145,7 +163,7 @@ Item {
             if (box.isVideo || box.hasFile)
                 box.openRequested(box.message);
             else if (!box.media.downloading)
-                Client.call("media_download", {message_id: box.message.id});
+                Messenger.call("media_download", {message_id: box.message.id});
         }
     }
 

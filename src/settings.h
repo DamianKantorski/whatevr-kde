@@ -20,6 +20,8 @@ class Settings : public QObject
 
     // wallpaper: "none", one of the built-in ids, or "custom" (customBackground)
     Q_PROPERTY(QString background READ background WRITE setBackground NOTIFY backgroundChanged)
+    // the service whose chats the list shows (only "whatsapp" here)
+    Q_PROPERTY(QString currentService READ currentService WRITE setCurrentService NOTIFY currentServiceChanged)
     Q_PROPERTY(QString customBackground READ customBackground WRITE setCustomBackground NOTIFY backgroundChanged)
     Q_PROPERTY(QUrl backgroundSource READ backgroundSource NOTIFY backgroundChanged)
     Q_PROPERTY(bool backgroundTiled READ backgroundTiled NOTIFY backgroundChanged)
@@ -46,22 +48,44 @@ class Settings : public QObject
     Q_PROPERTY(QColor ownBubble READ ownBubble WRITE setOwnBubble NOTIFY bubblesChanged)
     Q_PROPERTY(QColor otherBubble READ otherBubble WRITE setOtherBubble NOTIFY bubblesChanged)
 
+    // the disk the app's cache may fill, in MB; 0: no limit (Storage keeps it)
+    Q_PROPERTY(int cacheLimitMb READ cacheLimitMb WRITE setCacheLimitMb NOTIFY cacheLimitChanged)
     Q_PROPERTY(bool spellcheck READ spellcheck WRITE setSpellcheck NOTIFY typingChanged)
     // guess the language of each sentence: Sonnet loads the dictionary of
     // every installed language to do it (hundreds of MB), so off by default
     Q_PROPERTY(bool spellAutoLanguage READ spellAutoLanguage WRITE setSpellAutoLanguage NOTIFY typingChanged)
+    // start with the desktop session, in the tray (Autostart)
+    Q_PROPERTY(bool autostart READ autostart WRITE setAutostart NOTIFY autostartChanged)
+    // set when the last change couldn't be made
+    Q_PROPERTY(QString autostartError READ autostartError NOTIFY autostartChanged)
     // the sender's picture beside a bubble, as Adium did:
     // 0 none, 1 the others', 2 the others' and mine
     Q_PROPERTY(int bubbleAvatars READ bubbleAvatars WRITE setBubbleAvatars NOTIFY bubblesChanged)
     // the default quality of photos and videos sent (Outbox::Quality):
     // 0 Standard, 1 HD, 2 Original
     Q_PROPERTY(int mediaQuality READ mediaQuality WRITE setMediaQuality NOTIFY mediaQualityChanged)
+    // previews of links that came without one: 0 never, 1 known sites (YouTube,
+    // Facebook, ...), 2 every link. Fetching tells the site your IP address.
+    Q_PROPERTY(int linkPreviews READ linkPreviews WRITE setLinkPreviews NOTIFY linkPreviewsChanged)
+    // sites of your own added to the known ones (host names, e.g. "news.ycombinator.com")
+    Q_PROPERTY(QStringList linkPreviewSites READ linkPreviewSites NOTIFY linkPreviewsChanged)
+    // bubbles: 0 flat, 1 3D (shaded, with a shine and a shadow)
+    Q_PROPERTY(int bubbleStyle READ bubbleStyle WRITE setBubbleStyle NOTIFY bubblesChanged)
+    // scattered bubbles: each tilted by up to this many degrees either way (0: level)
+    Q_PROPERTY(int bubbleTilt READ bubbleTilt WRITE setBubbleTilt NOTIFY bubblesChanged)
+    // animated stickers and emoji play in the chat (off: their still picture)
+    Q_PROPERTY(bool animatedStickers READ animatedStickers WRITE setAnimatedStickers NOTIFY animatedStickersChanged)
     Q_PROPERTY(bool emojiHints READ emojiHints WRITE setEmojiHints NOTIFY typingChanged)
+    // my own picture beside my bubbles, on every network (a copy in the app's
+    // data folder; "" for the account's own picture)
+    Q_PROPERTY(QString selfAvatar READ selfAvatar NOTIFY selfAvatarChanged)
 
 public:
     explicit Settings(QObject *parent = nullptr);
     ~Settings() override;
 
+    QString currentService() const { return m_currentService; }
+    void setCurrentService(const QString &s);
     QString background() const { return m_background; }
     void setBackground(const QString &id);
     QString customBackground() const { return m_customBackground; }
@@ -90,12 +114,41 @@ public:
     void setOtherBubble(const QColor &c);
 
     bool spellcheck() const { return m_spellcheck; }
+    int cacheLimitMb() const { return m_cacheLimitMb; }
+    void setCacheLimitMb(int mb);
     void setSpellcheck(bool on);
     bool spellAutoLanguage() const { return m_spellAutoLanguage; }
     void setSpellAutoLanguage(bool on);
+    bool autostart() const;
+    void setAutostart(bool on);
+    QString autostartError() const { return m_autostartError; }
     bool emojiHints() const { return m_emojiHints; }
     int mediaQuality() const { return m_mediaQuality; }
     void setMediaQuality(int quality);
+    int linkPreviews() const { return m_linkPreviews; }
+    void setLinkPreviews(int mode);
+    QStringList linkPreviewSites() const { return m_linkPreviewSites; }
+    // a site from what was typed (a host or a whole address); false if it isn't one
+    Q_INVOKABLE bool addLinkPreviewSite(const QString &typed);
+    Q_INVOKABLE void removeLinkPreviewSite(const QString &site);
+    int bubbleStyle() const { return m_bubbleStyle; }
+    void setBubbleStyle(int style);
+    int bubbleTilt() const { return m_bubbleTilt; }
+    bool animatedStickers() const { return m_animatedStickers; }
+    void setAnimatedStickers(bool on);
+    QString selfAvatar() const { return m_selfAvatar; }
+    // takes a picture as mine: cut to a square in the middle and scaled down;
+    // false if it can't be read
+    Q_INVOKABLE bool setSelfAvatarFrom(const QString &path);
+    Q_INVOKABLE void clearSelfAvatar();
+    void setBubbleTilt(int degrees);
+    // the tilt of one bubble of width x height: a way and an angle from its id
+    // (so it stays the same), at most bubbleTilt, and less for a wide bubble,
+    // whose corners would otherwise reach far up and down
+    Q_INVOKABLE double tiltFor(const QString &id, double width, double height) const;
+    // the room a bubble tilted by degrees needs above and below it (each),
+    // so it doesn't run into its neighbours
+    Q_INVOKABLE static double tiltRoom(double degrees, double width, double height);
     int bubbleAvatars() const { return m_bubbleAvatars; }
     void setBubbleAvatars(int mode);
     void setEmojiHints(bool on);
@@ -121,12 +174,18 @@ public:
     Q_INVOKABLE void zoomReset();
 
 Q_SIGNALS:
+    void cacheLimitChanged();
+    void currentServiceChanged();
     void backgroundChanged();
     void fontScaleChanged();
     void uiScaleChanged();
     void bubblesChanged();
     void mediaQualityChanged();
+    void linkPreviewsChanged();
+    void animatedStickersChanged();
+    void selfAvatarChanged();
     void typingChanged();
+    void autostartChanged();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -136,6 +195,7 @@ private:
     void save() const;
 
     QString m_background = QStringLiteral("none");
+    QString m_currentService = QStringLiteral("whatsapp");
     QString m_customBackground;
     double m_backgroundOpacity = 1.0;
     bool m_customTiled = true;
@@ -144,9 +204,19 @@ private:
     QColor m_ownBubble;
     QColor m_otherBubble;
     bool m_spellcheck = true;
+    int m_cacheLimitMb = 0;
     bool m_spellAutoLanguage = false;
+    // inside Flatpak: what the portal was last asked (nothing to read back)
+    bool m_autostartAsked = false;
+    QString m_autostartError;
     bool m_emojiHints = true;
     int m_mediaQuality = 0;
+    int m_linkPreviews = 1;
+    QStringList m_linkPreviewSites;
+    int m_bubbleStyle = 0;
+    int m_bubbleTilt = 0;
+    bool m_animatedStickers = true;
+    QString m_selfAvatar;
     int m_bubbleAvatars = 0;
     int m_basePixelSize = 0;
     int m_wheelAccumulated = 0;

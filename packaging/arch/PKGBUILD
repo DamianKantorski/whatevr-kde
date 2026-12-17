@@ -1,14 +1,17 @@
 # Local package: run `makepkg -si` in packaging/arch/.
 #
-# One package for everything: the whatevrd daemon (and whattui) built from the
-# upstream whatevr release, plus this KDE frontend. Replaces whatevr-bin.
+# One package for everything: the whatevrd daemon (and whattui) built from our
+# whatevr fork (github.com/DamianKantorski/whatevr: upstream 0.9.1 plus
+# send_cancel and voice messages), plus this KDE frontend. Replaces whatevr-bin.
 pkgname=whatevr-kde
-pkgver=0.6.8
+pkgver="$(sed -nE 's/^project\(whatevr-kde VERSION ([0-9.]+).*/\1/p' "${startdir:-$PWD}/../../CMakeLists.txt")"
 pkgrel=1
-# the upstream daemon release built along with the frontend
-_whatevrver=0.9.1
+# the daemon built along with the frontend: the fork's commit
+_whatevrver=0.9.1.2
+_whatevrcommit=4fb3408cfa7ac45ef4965353c92972d94b68d8f5
 pkgdesc="Native KDE (Qt6/Kirigami) WhatsApp client, with the whatevrd daemon"
-arch=(x86_64 aarch64)
+# x86_64_v3: ./build-local.sh arch-v3 (CachyOS and others whose pacman accepts it)
+arch=(x86_64 x86_64_v3 aarch64)
 url="https://github.com/DamianKantorski/whatevr-kde"
 license=(BSD-3-Clause)
 depends=(
@@ -26,24 +29,32 @@ makedepends=(cmake extra-cmake-modules ninja qt6-tools go just python gcc)
 provides=("whatevr=$_whatevrver" whatevrd whattui)
 conflicts=(whatevr whatevr-bin whatevr-git)
 install=whatevr-kde.install
-source=("whatevr-$_whatevrver.tar.gz::https://github.com/codelif/whatevr/releases/download/v$_whatevrver/whatevr-$_whatevrver.tar.gz")
-sha256sums=('474c68807e30ea4fc72d832e13357124a69ac13d31f19cbccc075f9dfee737df')
+source=("whatevr-$_whatevrver.tar.gz::https://github.com/DamianKantorski/whatevr/archive/$_whatevrcommit.tar.gz")
+sha256sums=('c2d4738d4dc21b791287dfd90b4d5872cbdf5475f4749d02aea9291c4e932949')
 
 build() {
   # the daemon and whattui (Go; modules come from the Go proxy)
-  cd "$srcdir/whatevr-$_whatevrver"
+  cd "$srcdir/whatevr-$_whatevrcommit"
   export GOPATH="$srcdir/gopath" GOFLAGS="-modcacherw"
+  # the sources are no git checkout; without this git describe finds the
+  # whatevr-kde repository around makepkg's folder and names the daemon after it
+  export GIT_CEILING_DIRECTORIES="$srcdir"
   just build-release
 
   # the frontend, from this repository
+  # the flags given outright: the build folder stays between native builds
+  # (build-native.sh) and CMake's cache would keep the first ones
   cmake -B "$srcdir/build" -S "$startdir/../.." -G Ninja \
     -DCMAKE_INSTALL_PREFIX=/usr \
-    -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CXX_FLAGS="$CXXFLAGS $CPPFLAGS" -DCMAKE_C_FLAGS="$CFLAGS $CPPFLAGS" \
+    -DCMAKE_EXE_LINKER_FLAGS="$LDFLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LDFLAGS"
   cmake --build "$srcdir/build"
 }
 
 package() {
-  cd "$srcdir/whatevr-$_whatevrver"
+  cd "$srcdir/whatevr-$_whatevrcommit"
+  export GIT_CEILING_DIRECTORIES="$srcdir"
   export GOPATH="$srcdir/gopath" GOFLAGS="-modcacherw"
   just install /usr "$pkgdir"
 

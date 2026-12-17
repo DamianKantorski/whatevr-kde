@@ -29,6 +29,8 @@ class Desktop : public QObject
     Q_PROPERTY(bool windowLoaded READ windowLoaded NOTIFY windowLoadedChanged)
     // the system's region as a two-letter code ("PL"), for local phone numbers
     Q_PROPERTY(QString territory READ territory CONSTANT)
+    // the clipboard holds a picture (a screenshot): the composer pastes it as a file
+    Q_PROPERTY(bool clipboardHasImage READ clipboardHasImage NOTIFY clipboardChanged)
 
 public:
     explicit Desktop(QObject *parent = nullptr);
@@ -52,6 +54,12 @@ public:
     Q_INVOKABLE QUrl thumbUrl(const QString &path) const;
     // two message times on the same local day (the day separators)
     Q_INVOKABLE bool sameDay(double a, double b) const;
+    // a message of one to three emoji and nothing else (shown large, no
+    // bubble). In C++: QML's regular expressions have no \p{…} classes
+    Q_INVOKABLE bool isJumbo(const QString &text) const;
+    // up to two initials for an avatar: the first letter of the first two
+    // words that have letters (a phone number gives none)
+    Q_INVOKABLE QString initials(const QString &name) const;
     Q_INVOKABLE QString localPath(const QUrl &url) const;
     Q_INVOKABLE bool fileExists(const QString &path) const;
     Q_INVOKABLE void openFile(const QString &path) const;
@@ -70,8 +78,12 @@ public:
     Q_INVOKABLE int keyboardModifiers() const;
     // pasted image -> a temp file to send; "" if the clipboard has none
     Q_INVOKABLE QString clipboardImageToFile() const;
+    bool clipboardHasImage() const;
+    Q_INVOKABLE bool clipboardHasText() const;
+    Q_INVOKABLE QString clipboardText() const;
 
 Q_SIGNALS:
+    void clipboardChanged();
     void windowChanged();
     void windowLoadedChanged();
     // the window has just been let go: a moment to give memory back
@@ -84,11 +96,13 @@ Q_SIGNALS:
 
 private:
     void updateTray();
+    void setTrayToolTip(const QString &subTitle);
     void setWindowLoaded(bool on);
     void windowVisibilityChanged();
 
     QPointer<QWindow> m_window;
     KStatusNotifierItem *m_tray = nullptr;
+    bool m_byName = true;   // tray icons by name (Plasma) or as pictures
     int m_unread = 0;
     bool m_windowLoaded = true;
     // raise() came while there was no window: done once it is there
