@@ -16,6 +16,11 @@ find_package(KF6 6.0 REQUIRED COMPONENTS Kirigami Notifications StatusNotifierIt
 find_package(Protobuf CONFIG REQUIRED)
 
 qt_standard_project_setup(REQUIRES 6.6)
+# the QML files sit in qml/: a qmldir there too (Qt 6.8 asks which way,
+# with a warning on every configure)
+if(QT_KNOWN_POLICY_QTP0004)
+    qt_policy(SET QTP0004 NEW)
+endif()
 
 # --- the whatevr protocol (proto/ is a copy of whatevr's proto/, BSD-3-Clause)
 file(GLOB WHATEVR_PROTOS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/proto/whatevr/v2/*.proto)
