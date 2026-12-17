@@ -68,4 +68,10 @@ package() {
 
   install -Dm644 "$startdir/../../LICENSE" "$share/licenses/$pkgname/LICENSE"
   install -Dm644 LICENSE "$share/licenses/$pkgname/LICENSE.whatevr"
+
+  # build-native.sh: the ISA level the programs say they need, set back to
+  # what our flags built (CachyOS' glibc marks everything linked as v4)
+  if [[ -n "${WHATEVR_KDE_ISA_NEEDED:-}" ]]; then
+    python3 "$startdir/isa-needed.py" "$WHATEVR_KDE_ISA_NEEDED" "$pkgdir"/usr/bin/*
+  fi
 }
